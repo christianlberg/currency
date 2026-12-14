@@ -1,5 +1,5 @@
 // Keeps the app itself available offline. Rates are cached by the page.
-const C = 'currency-v4', FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
+const C = 'currency-v5', FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-green-180.png', 'icon-green-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(FILES))); self.skipWaiting() });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k))))); self.clients.claim() });
 self.addEventListener('fetch', e => {
