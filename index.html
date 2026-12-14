@@ -40,7 +40,10 @@ header h1{font-size:28px;line-height:1.05;letter-spacing:-.02em;margin:0;font-we
 @keyframes sp{to{transform:rotate(360deg)}}
 main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 .row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;padding:12px max(16px,env(safe-area-inset-right,0px)) 12px max(16px,env(safe-area-inset-left,0px));border-bottom:1px solid var(--line);min-height:62px;width:100%;text-align:left}
+.row{position:relative;background:var(--bg);-webkit-touch-callout:none}
 .row.active{background:var(--green);color:var(--on);border-color:var(--green)}
+.row.lift{z-index:3;box-shadow:0 12px 32px rgba(0,0,0,.22);transition:none!important}
+main.dragging{cursor:grabbing}
 .row.active .sub{color:rgba(255,255,255,.85)}
 .flag{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-size:26px;line-height:1;background:var(--mist);overflow:hidden}
 .flag.code{font-size:11px;font-weight:700;color:var(--green)}
@@ -220,12 +223,12 @@ function render(){
     const rate = c === a ? name(c) : `1 ${a} = ${fmtRate(convert(1, a, c))} ${c}`;
     const here = c === state.local ? '<svg class="pin" width="11" height="13" viewBox="0 0 11 13" aria-label="You are here"><path d="M5.5 0A5.5 5.5 0 0 0 0 5.5C0 9.6 5.5 13 5.5 13S11 9.6 11 5.5A5.5 5.5 0 0 0 5.5 0zm0 7.6a2.1 2.1 0 1 1 0-4.2 2.1 2.1 0 0 1 0 4.2z" fill="currentColor"/></svg>' : '';
     const right = editing
-      ? `<span class="edits"><button class="ebtn" data-up="${i}" ${i===0?'disabled':''} aria-label="Move up">↑</button><button class="ebtn" data-down="${i}" ${i===state.list.length-1?'disabled':''} aria-label="Move down">↓</button><button class="ebtn del" data-del="${i}" aria-label="Remove">−</button></span>`
+      ? `<span class="edits"><button class="ebtn del" data-del="${i}" aria-label="Remove ${esc(c)}">−</button></span>`
       : `<span class="amt">${isA && hasOp ? `<span class="expr">${esc(state.expr)}</span>` : ''}${esc(isA && !hasOp ? displayExpr() : fmt(val, c))}${isA ? '<span class="caret"></span>' : ''}</span>`;
     return `<div class="row${isA ? ' active' : ''}" data-c="${esc(c)}" role="button">${flagHTML(c)}<span><span class="code3">${esc(c)}${here}</span><span class="sub">${esc(c === a ? name(c) : rate)}</span></span>${right}</div>`;
   }).join('');
   $('list').innerHTML = rows + `<button class="add" id="addBtn"><i>+</i>Add currency</button>` +
-    `<p class="note">${state.list.length} currencies · tap a row to type in it. <a href="https://www.exchangerate-api.com" rel="noopener">Rates by Exchange Rate API</a>, backup feed by fawazahmed0.</p>`;
+    `<p class="note">${state.list.length} currencies · tap a row to type in it, hold and drag to reorder. <a href="https://www.exchangerate-api.com" rel="noopener">Rates by Exchange Rate API</a>, backup feed by fawazahmed0.</p>`;
   $('pad').hidden = editing;
   $('editBtn').textContent = editing ? 'Done' : 'Edit';
   $('editBtn').classList.toggle('on', editing);
@@ -270,6 +273,7 @@ document.addEventListener('keydown', ev => {
   if(/^[0-9.+×÷−=⌫C%]$/.test(k)){ ev.preventDefault(); press(k) }
 });
 $('list').addEventListener('click', ev => {
+  if(suppress){ suppress = false; return }
   const t = ev.target;
   if(t.closest('#addBtn')) return openSheet();
   const up = t.closest('[data-up]'), dn2 = t.closest('[data-down]'), del = t.closest('[data-del]');
@@ -288,6 +292,85 @@ $('list').addEventListener('click', ev => {
 });
 $('editBtn').onclick = () => { editing = !editing; render() };
 $('refresh').onclick = () => refresh(true);
+
+/* ---------- hold and drag to reorder ---------- */
+const listEl = $('list');
+let hold = null, drag = null, suppress = false;
+let ev_onButton = false;
+function startHold(row, x, y){
+  if(!row || drag || ev_onButton) return;
+  cancelHold();
+  hold = { x0:x, y0:y, t:setTimeout(() => beginDrag(row, y), 380) };
+}
+function cancelHold(){ if(hold){ clearTimeout(hold.t); hold = null } }
+function beginDrag(row, y){
+  hold = null;
+  const rows = [...listEl.querySelectorAll('.row')];
+  const from = rows.indexOf(row);
+  if(from < 0) return;
+  drag = { row, rows, from, to:from, y0:y, lastY:y, s0:listEl.scrollTop,
+           tops:rows.map(r => r.offsetTop), h:rows.map(r => r.offsetHeight) };
+  rows.forEach(r => { if(r !== row) r.style.transition = 'transform .18s ease' });
+  row.classList.add('lift');
+  row.style.transform = 'scale(1.02)';
+  listEl.classList.add('dragging');
+  try{ navigator.vibrate && navigator.vibrate(12) }catch(e){}
+  requestAnimationFrame(autoScroll);
+}
+function moveDrag(y){
+  const d = drag; d.lastY = y;
+  const n = d.rows.length, first = d.tops[0], last = d.tops[n-1] + d.h[n-1];
+  let dy = y - d.y0 + listEl.scrollTop - d.s0;
+  dy = Math.max(first - d.tops[d.from], Math.min(last - d.tops[d.from] - d.h[d.from], dy));
+  d.row.style.transform = `translateY(${dy}px) scale(1.02)`;
+  const mid = d.tops[d.from] + d.h[d.from] / 2 + dy;
+  let to = 0;
+  for(let i = 0; i < n; i++) if(i !== d.from && d.tops[i] + d.h[i] / 2 < mid) to++;
+  d.to = to;
+  d.rows.forEach((r, i) => {
+    if(i === d.from) return;
+    let shift = 0;
+    if(d.from < to && i > d.from && i <= to) shift = -d.h[d.from];
+    if(to < d.from && i >= to && i < d.from) shift = d.h[d.from];
+    r.style.transform = shift ? `translateY(${shift}px)` : '';
+  });
+}
+function autoScroll(){
+  if(!drag) return;
+  const r = listEl.getBoundingClientRect(), y = drag.lastY, edge = 64;
+  let v = 0;
+  if(y < r.top + edge) v = -Math.ceil((r.top + edge - y) / 6);
+  else if(y > r.bottom - edge) v = Math.ceil((y - r.bottom + edge) / 6);
+  if(v){ const before = listEl.scrollTop; listEl.scrollTop += v; if(listEl.scrollTop !== before) moveDrag(y) }
+  requestAnimationFrame(autoScroll);
+}
+function endDrag(){
+  const d = drag; drag = null;
+  listEl.classList.remove('dragging');
+  suppress = true; setTimeout(() => suppress = false, 350);
+  if(d.to !== d.from){ const [c] = state.list.splice(d.from, 1); state.list.splice(d.to, 0, c) }
+  render();
+}
+listEl.addEventListener('touchstart', e => {
+  if(e.touches.length !== 1) return cancelHold();
+  const t = e.touches[0]; ev_onButton = !!e.target.closest('button'); startHold(e.target.closest('.row'), t.clientX, t.clientY);
+}, {passive:true});
+listEl.addEventListener('touchmove', e => {
+  const t = e.touches[0];
+  if(drag){ e.preventDefault(); moveDrag(t.clientY) }
+  else if(hold && (Math.abs(t.clientX - hold.x0) > 10 || Math.abs(t.clientY - hold.y0) > 10)) cancelHold();
+}, {passive:false});
+const touchEnd = e => { cancelHold(); if(drag){ if(e.cancelable) e.preventDefault(); endDrag() } };
+listEl.addEventListener('touchend', touchEnd);
+listEl.addEventListener('touchcancel', touchEnd);
+listEl.addEventListener('contextmenu', e => { if(e.target.closest('.row')) e.preventDefault() });
+listEl.addEventListener('pointerdown', e => { if(e.pointerType === 'mouse' && e.button === 0 && !(ev_onButton = !!e.target.closest('button'))) startHold(e.target.closest('.row'), e.clientX, e.clientY) });
+window.addEventListener('pointermove', e => {
+  if(e.pointerType !== 'mouse') return;
+  if(drag) moveDrag(e.clientY);
+  else if(hold && (Math.abs(e.clientX - hold.x0) > 6 || Math.abs(e.clientY - hold.y0) > 6)) cancelHold();
+});
+window.addEventListener('pointerup', e => { if(e.pointerType !== 'mouse') return; cancelHold(); if(drag) endDrag() });
 
 /* ---------- add sheet ---------- */
 function allCodes(){
