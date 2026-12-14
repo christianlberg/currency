@@ -124,10 +124,13 @@ let editing = false, fresh = true;
 
 /* ---------- names & flags ---------- */
 let dn = null; try{ dn = new Intl.DisplayNames(['en'], {type:'currency'}) }catch(e){}
-const name = c => { try{ const n = dn && dn.of(c); return n && n !== c ? n : c }catch(e){ return c } };
+const NAMES = {"AED":"United Arab Emirates Dirham","AFN":"Afghan Afghani","ALL":"Albanian Lek","AMD":"Armenian Dram","AOA":"Angolan Kwanza","ARS":"Argentine Peso","AUD":"Australian Dollar","AWG":"Aruban Florin","AZN":"Azerbaijani Manat","BAM":"Bosnia-Herzegovina Convertible Mark","BBD":"Barbadian Dollar","BDT":"Bangladeshi Taka","BGN":"Bulgarian Lev","BHD":"Bahraini Dinar","BIF":"Burundian Franc","BMD":"Bermudan Dollar","BND":"Brunei Dollar","BOB":"Bolivian Boliviano","BRL":"Brazilian Real","BSD":"Bahamian Dollar","BTN":"Bhutanese Ngultrum","BWP":"Botswanan Pula","BYN":"Belarusian Ruble","BZD":"Belize Dollar","CAD":"Canadian Dollar","CDF":"Congolese Franc","CHF":"Swiss Franc","CLP":"Chilean Peso","CNY":"Chinese Yuan","COP":"Colombian Peso","CRC":"Costa Rican Colón","CUP":"Cuban Peso","CVE":"Cape Verdean Escudo","CZK":"Czech Koruna","DJF":"Djiboutian Franc","DKK":"Danish Krone","DOP":"Dominican Peso","DZD":"Algerian Dinar","EGP":"Egyptian Pound","ERN":"Eritrean Nakfa","ETB":"Ethiopian Birr","EUR":"Euro","FJD":"Fijian Dollar","FKP":"Falkland Islands Pound","GBP":"British Pound","GEL":"Georgian Lari","GHS":"Ghanaian Cedi","GIP":"Gibraltar Pound","GMD":"Gambian Dalasi","GNF":"Guinean Franc","GTQ":"Guatemalan Quetzal","GYD":"Guyanaese Dollar","HKD":"Hong Kong Dollar","HNL":"Honduran Lempira","HTG":"Haitian Gourde","HUF":"Hungarian Forint","IDR":"Indonesian Rupiah","ILS":"Israeli New Shekel","INR":"Indian Rupee","IQD":"Iraqi Dinar","IRR":"Iranian Rial","ISK":"Icelandic Króna","JMD":"Jamaican Dollar","JOD":"Jordanian Dinar","JPY":"Japanese Yen","KES":"Kenyan Shilling","KGS":"Kyrgystani Som","KHR":"Cambodian Riel","KMF":"Comorian Franc","KPW":"North Korean Won","KRW":"South Korean Won","KWD":"Kuwaiti Dinar","KYD":"Cayman Islands Dollar","KZT":"Kazakhstani Tenge","LAK":"Laotian Kip","LBP":"Lebanese Pound","LKR":"Sri Lankan Rupee","LRD":"Liberian Dollar","LSL":"Lesotho Loti","LYD":"Libyan Dinar","MAD":"Moroccan Dirham","MDL":"Moldovan Leu","MGA":"Malagasy Ariary","MKD":"Macedonian Denar","MMK":"Myanmar Kyat","MNT":"Mongolian Tugrik","MOP":"Macanese Pataca","MRU":"Mauritanian Ouguiya","MUR":"Mauritian Rupee","MVR":"Maldivian Rufiyaa","MWK":"Malawian Kwacha","MXN":"Mexican Peso","MYR":"Malaysian Ringgit","MZN":"Mozambican Metical","NAD":"Namibian Dollar","NGN":"Nigerian Naira","NIO":"Nicaraguan Córdoba","NOK":"Norwegian Krone","NPR":"Nepalese Rupee","NZD":"New Zealand Dollar","OMR":"Omani Rial","PAB":"Panamanian Balboa","PEN":"Peruvian Sol","PGK":"Papua New Guinean Kina","PHP":"Philippine Peso","PKR":"Pakistani Rupee","PLN":"Polish Zloty","PYG":"Paraguayan Guarani","QAR":"Qatari Riyal","RON":"Romanian Leu","RSD":"Serbian Dinar","RUB":"Russian Ruble","RWF":"Rwandan Franc","SAR":"Saudi Riyal","SBD":"Solomon Islands Dollar","SCR":"Seychellois Rupee","SDG":"Sudanese Pound","SEK":"Swedish Krona","SGD":"Singapore Dollar","SHP":"St. Helena Pound","SLE":"Sierra Leonean Leone","SOS":"Somali Shilling","SRD":"Surinamese Dollar","SSP":"South Sudanese Pound","STN":"São Tomé & Príncipe Dobra","SYP":"Syrian Pound","SZL":"Swazi Lilangeni","THB":"Thai Baht","TJS":"Tajikistani Somoni","TMT":"Turkmenistani Manat","TND":"Tunisian Dinar","TOP":"Tongan Paʻanga","TRY":"Turkish Lira","TTD":"Trinidad & Tobago Dollar","TWD":"New Taiwan Dollar","TZS":"Tanzanian Shilling","UAH":"Ukrainian Hryvnia","UGX":"Ugandan Shilling","USD":"US Dollar","UYU":"Uruguayan Peso","UZS":"Uzbekistani Som","VES":"Venezuelan Bolívar","VND":"Vietnamese Dong","VUV":"Vanuatu Vatu","WST":"Samoan Tala","XAF":"Central African CFA Franc","XCD":"East Caribbean Dollar","XCG":"Caribbean guilder","XOF":"West African CFA Franc","XPF":"CFP Franc","YER":"Yemeni Rial","ZAR":"South African Rand","ZMW":"Zambian Kwacha","ZWG":"Zimbabwean Gold"};
+const name = c => { try{ const n = dn && dn.of(c); if(n && n !== c) return n }catch(e){} return NAMES[c] || c };
 const special = {EUR:'EU', ANG:'CW', XCD:'AG', XPF:'PF', XAF:'CM', XOF:'SN', BTC:null, XDR:null};
 function flag(c){
   let r = c in special ? special[c] : c.slice(0,2);
+  const terr = typeof WHERE !== 'undefined' && WHERE.regions[c];
+  if(!(c in special) && terr && terr.length && !terr.includes(r)) r = terr[0];
   if(!r || !/^[A-Z]{2}$/.test(r)) return null;
   return String.fromCodePoint(...[...r].map(ch => 0x1F1A5 + ch.charCodeAt(0)));
 }
@@ -163,9 +166,11 @@ function fmtRate(v){
   return v.toLocaleString('en-US', {maximumFractionDigits: d, minimumFractionDigits: Math.min(d, 2)});
 }
 /* currencies only: no metals, crypto or special drawing rights */
-const NOT_MONEY = new Set(['XAU','XAG','XPT','XPD','XDR','XSU','XUA','XBA','XBB','XBC','XBD','XTS','XXX','CLF','BOV','COU','MXV','UYI','UYW','USN','CHE','CHW','SLE_OLD']);
-let ISO = null; try{ ISO = new Set(Intl.supportedValuesOf('currency')) }catch(e){}
-const isMoney = c => /^[A-Z]{3}$/.test(c) && !NOT_MONEY.has(c) && (!ISO || ISO.has(c)) && name(c) !== c;
+/* Only currencies in use today (ISO 4217, from the Unicode CLDR list of each country's legal tender).
+   Both rate feeds also carry retired ones (Deutsche Mark, kuna, old leone...) priced from old fixed rates,
+   plus metals, crypto and local issues like the Jersey pound: all of those are left out. */
+const CURRENT = new Set(["AED","AFN","ALL","AMD","AOA","ARS","AUD","AWG","AZN","BAM","BBD","BDT","BGN","BHD","BIF","BMD","BND","BOB","BRL","BSD","BTN","BWP","BYN","BZD","CAD","CDF","CHF","CLP","CNY","COP","CRC","CUP","CVE","CZK","DJF","DKK","DOP","DZD","EGP","ERN","ETB","EUR","FJD","FKP","GBP","GEL","GHS","GIP","GMD","GNF","GTQ","GYD","HKD","HNL","HTG","HUF","IDR","ILS","INR","IQD","IRR","ISK","JMD","JOD","JPY","KES","KGS","KHR","KMF","KPW","KRW","KWD","KYD","KZT","LAK","LBP","LKR","LRD","LSL","LYD","MAD","MDL","MGA","MKD","MMK","MNT","MOP","MRU","MUR","MVR","MWK","MXN","MYR","MZN","NAD","NGN","NIO","NOK","NPR","NZD","OMR","PAB","PEN","PGK","PHP","PKR","PLN","PYG","QAR","RON","RSD","RUB","RWF","SAR","SBD","SCR","SDG","SEK","SGD","SHP","SLE","SOS","SRD","SSP","STN","SYP","SZL","THB","TJS","TMT","TND","TOP","TRY","TTD","TWD","TZS","UAH","UGX","USD","UYU","UZS","VES","VND","VUV","WST","XAF","XCD","XCG","XOF","XPF","YER","ZAR","ZMW","ZWG"]);
+const isMoney = c => CURRENT.has(c);
 function onlyMoney(r){ const o = {}; for(const [k, v] of Object.entries(r)) if(isMoney(k) && v > 0) o[k] = v; o.USD = 1; return o }
 const convert = (v, from, to) => rates && rates.rates[from] && rates.rates[to] ? v / rates.rates[from] * rates.rates[to] : NaN;
 
@@ -438,6 +443,9 @@ function detect(){
 }
 
 /* ---------- start ---------- */
+state.list = state.list.filter(isMoney);
+if(!state.list.length) state.list = ['USD'];
+if(!state.list.includes(state.active)) state.active = state.list[0];
 detect();
 render();
 refresh(false);
