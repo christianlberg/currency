@@ -103,7 +103,7 @@ main.dragging{cursor:grabbing}
 </div>
 <div class="sheet" id="sheet" hidden>
   <header>
-    <input class="search" id="q" type="search" placeholder="Search 160+ currencies" autocomplete="off" autocorrect="off" spellcheck="false">
+    <input class="search" id="q" type="search" placeholder="Currency, country or place" autocomplete="off" autocorrect="off" spellcheck="false">
     <button class="hbtn on" id="done">Done</button>
   </header>
   <main id="all"></main>
@@ -378,13 +378,34 @@ function allCodes(){
   state.list.forEach(c => set.add(c));
   return [...set].sort((a, b) => name(a).localeCompare(name(b)));
 }
+/* search by currency, country or place ("Bali" finds IDR) */
+const WHERE = {"regions":{"SHP":["AC","SH"],"EUR":["AD","AT","AX","BE","BL","CY","DE","EA","EE","ES","EU","FI","FR","GF","GP","GR","HR","IC","IE","IT","LT","LU","LV","MC","ME","MF","MQ","MT","NL","PM","PT","RE","SI","SK","SM","TF","VA","XK","YT"],"AED":["AE"],"AFN":["AF"],"XCD":["AG","AI","DM","GD","KN","LC","MS","VC"],"ALL":["AL"],"AMD":["AM"],"AOA":["AO"],"ARS":["AR"],"USD":["AS","BQ","DG","EC","FM","GU","IO","MH","MP","PR","PW","SV","TC","TL","UM","US","VG","VI","ZW"],"AUD":["AU","CC","CX","HM","KI","NF","NR","TV"],"AWG":["AW"],"AZN":["AZ"],"BAM":["BA"],"BBD":["BB"],"BDT":["BD"],"XOF":["BF","BJ","CI","GW","ML","NE","SN","TG"],"BGN":["BG"],"BHD":["BH"],"BIF":["BI"],"BMD":["BM"],"BND":["BN"],"BOB":["BO"],"BRL":["BR"],"BSD":["BS"],"INR":["BT","IN"],"NOK":["BV","NO","SJ"],"BWP":["BW"],"BYN":["BY"],"BZD":["BZ"],"CAD":["CA"],"CDF":["CD"],"XAF":["CF","CG","CM","GA","GQ","TD"],"CHF":["CH","LI"],"NZD":["CK","NU","NZ","PN","TK"],"CLP":["CL"],"CNY":["CN"],"COP":["CO"],"CRC":["CR"],"CUP":["CU"],"CVE":["CV"],"XCG":["CW","SX"],"CZK":["CZ"],"DJF":["DJ"],"DKK":["DK","FO","GL"],"DOP":["DO"],"DZD":["DZ"],"EGP":["EG"],"MAD":["EH","MA"],"ERN":["ER"],"ETB":["ET"],"FJD":["FJ"],"FKP":["FK"],"GBP":["GB","GG","GS","IM","JE","TA"],"GEL":["GE"],"GHS":["GH"],"GIP":["GI"],"GMD":["GM"],"GNF":["GN"],"GTQ":["GT"],"GYD":["GY"],"HKD":["HK"],"HNL":["HN"],"HTG":["HT"],"HUF":["HU"],"IDR":["ID"],"ILS":["IL","PS"],"IQD":["IQ"],"IRR":["IR"],"ISK":["IS"],"JMD":["JM"],"JOD":["JO"],"JPY":["JP"],"KES":["KE"],"KGS":["KG"],"KHR":["KH"],"KMF":["KM"],"KPW":["KP"],"KRW":["KR"],"KWD":["KW"],"KYD":["KY"],"KZT":["KZ"],"LAK":["LA"],"LBP":["LB"],"LKR":["LK"],"LRD":["LR"],"ZAR":["LS","NA","ZA"],"LYD":["LY"],"MDL":["MD"],"MGA":["MG"],"MKD":["MK"],"MMK":["MM"],"MNT":["MN"],"MOP":["MO"],"MRU":["MR"],"MUR":["MU"],"MVR":["MV"],"MWK":["MW"],"MXN":["MX"],"MYR":["MY"],"MZN":["MZ"],"XPF":["NC","PF","WF"],"NGN":["NG"],"NIO":["NI"],"NPR":["NP"],"OMR":["OM"],"PAB":["PA"],"PEN":["PE"],"PGK":["PG"],"PHP":["PH"],"PKR":["PK"],"PLN":["PL"],"PYG":["PY"],"QAR":["QA"],"RON":["RO"],"RSD":["RS"],"RUB":["RU"],"RWF":["RW"],"SAR":["SA"],"SBD":["SB"],"SCR":["SC"],"SDG":["SD"],"SEK":["SE"],"SGD":["SG"],"SLE":["SL"],"SOS":["SO"],"SRD":["SR"],"SSP":["SS"],"STN":["ST"],"SYP":["SY"],"SZL":["SZ"],"THB":["TH"],"TJS":["TJ"],"TMT":["TM"],"TND":["TN"],"TOP":["TO"],"TRY":["TR"],"TTD":["TT"],"TWD":["TW"],"TZS":["TZ"],"UAH":["UA"],"UGX":["UG"],"UYU":["UY"],"UZS":["UZ"],"VES":["VE"],"VND":["VN"],"VUV":["VU"],"WST":["WS"],"YER":["YE"],"ZMW":["ZM"]},"places":{"IDR":"Bali Lombok Jakarta Gili Komodo Ubud Java Sumatra Yogyakarta Raja Ampat","THB":"Phuket Bangkok Chiang Mai Koh Samui Krabi Pattaya Koh Phi Phi Siam","AED":"Dubai Abu Dhabi Sharjah Ras Al Khaimah Emirates UAE","SAR":"Riyadh Jeddah Mecca Makkah Medina AlUla NEOM Dammam Khobar Red Sea","TZS":"Zanzibar Dar es Salaam Kilimanjaro Serengeti Arusha","KES":"Nairobi Mombasa Masai Mara Diani","ZAR":"Cape Town Johannesburg Durban Kruger Pretoria Stellenbosch Garden Route Musina","MUR":"Le Morne Grand Baie Port Louis Flic en Flac Rodrigues","SCR":"Mahe Praslin La Digue","MVR":"Male Maldives","EUR":"Paris Rome Barcelona Madrid Ibiza Mallorca Majorca Santorini Mykonos Crete Amsterdam Berlin Munich Vienna Lisbon Porto Algarve Madeira Azores Canary Islands Tenerife Florence Venice Milan Amalfi Sicily Sardinia Corsica Nice Provence Dublin Brussels Athens Malta Dubrovnik Split Croatia Holland Reunion Martinique Guadeloupe Monaco","GBP":"London England Scotland Wales Northern Ireland Edinburgh Manchester UK Britain Great Britain","USD":"New York Los Angeles Hawaii Honolulu Miami Las Vegas San Francisco USA America United States Florida California Puerto Rico Guam Ecuador Galapagos El Salvador Bonaire Zimbabwe","CAD":"Toronto Vancouver Montreal Banff Quebec","AUD":"Sydney Melbourne Brisbane Perth Gold Coast Cairns Great Barrier Reef Tasmania Uluru Adelaide","NZD":"Auckland Wellington Queenstown Christchurch Rotorua","JPY":"Tokyo Kyoto Osaka Okinawa Hokkaido Sapporo Hiroshima Nara","CNY":"Beijing Shanghai Shenzhen Guangzhou Chengdu","HKD":"Kowloon","MOP":"Macao","VND":"Hanoi Ho Chi Minh Saigon Da Nang Hoi An Ha Long Phu Quoc Nha Trang","KHR":"Siem Reap Angkor Phnom Penh","LAK":"Luang Prabang Vientiane","MYR":"Kuala Lumpur Langkawi Penang Borneo Sabah","SGD":"Sentosa","PHP":"Manila Boracay Palawan El Nido Cebu Siargao","INR":"Goa Mumbai Delhi Bangalore Kerala Jaipur Agra Rajasthan","LKR":"Colombo Kandy Galle Ceylon","NPR":"Kathmandu Everest Pokhara","TRY":"Istanbul Antalya Cappadocia Bodrum Turkey Turkiye","EGP":"Cairo Luxor Sharm el Sheikh Hurghada","MAD":"Marrakech Marrakesh Casablanca Fes Tangier","QAR":"Doha","BHD":"Manama","OMR":"Muscat Salalah","KWD":"Kuwait City","JOD":"Petra Amman Aqaba Wadi Rum","MXN":"Cancun Tulum Mexico City Cabo Playa del Carmen","BRL":"Rio de Janeiro Sao Paulo Salvador","ARS":"Buenos Aires Patagonia Mendoza","CLP":"Santiago Atacama","PEN":"Lima Cusco Machu Picchu","COP":"Bogota Cartagena Medellin","CRC":"San Jose","CHF":"Zurich Geneva Zermatt Interlaken Lucerne Swiss","NOK":"Oslo Bergen Lofoten Tromso","SEK":"Stockholm Gothenburg","DKK":"Copenhagen Faroe","ISK":"Reykjavik","CZK":"Prague","HUF":"Budapest","PLN":"Krakow Warsaw","ILS":"Tel Aviv Jerusalem","KRW":"Seoul Busan Jeju","TWD":"Taipei","FJD":"Nadi Suva","XPF":"Tahiti Bora Bora Moorea New Caledonia","NAD":"Windhoek Sossusvlei Etosha","BWP":"Okavango Gaborone Chobe","MZN":"Maputo Tofo Vilanculos","MGA":"Nosy Be Antananarivo","ZMW":"Lusaka Livingstone Victoria Falls","RWF":"Kigali","UGX":"Kampala Entebbe","ETB":"Addis Ababa","NGN":"Lagos Abuja","GHS":"Accra"},"alias":{"USD":"USA US America","GBP":"UK England Britain","AED":"UAE Emirates"}};
+let rn = null; try{ rn = new Intl.DisplayNames(['en'], {type:'region'}) }catch(e){}
+const countriesOf = c => (WHERE.regions[c] || []).map(r => { try{ return rn ? rn.of(r) : r }catch(e){ return r } });
+const norm = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+function matchOf(c, q){
+  if(!q) return {rank:0};
+  if(norm(c).includes(q) || norm(name(c)).includes(q)) return {rank:0};
+  const country = countriesOf(c).find(n => norm(n).includes(q));
+  if(country) return {rank:1, where:country};
+  const al = WHERE.alias[c] || '';
+  if(norm(al).split(' ').some(w => w.startsWith(q))) return {rank:1};
+  const pl = WHERE.places[c] || '';
+  const i = norm(pl).indexOf(q);
+  if(i >= 0 && (i === 0 || pl[i-1] === ' ')){
+    let end = pl.indexOf(' ', i + q.length); if(end < 0) end = pl.length;
+    return {rank:2, where:pl.slice(i, end)};
+  }
+  return null;
+}
 function renderAll(){
-  const q = $('q').value.trim().toLowerCase();
-  const codes = allCodes().filter(c => !q || c.toLowerCase().includes(q) || name(c).toLowerCase().includes(q));
-  $('all').innerHTML = codes.length ? codes.map(c => {
+  const q = norm($('q').value.trim());
+  const hits = allCodes().map(c => ({c, m:matchOf(c, q)})).filter(x => x.m).sort((a, b) => a.m.rank - b.m.rank);
+  $('all').innerHTML = hits.length ? hits.map(({c, m}) => {
     const on = state.list.includes(c);
-    return `<button class="pick" data-p="${esc(c)}">${flagHTML(c)}<span><span class="code3">${esc(c)}</span><span class="sub">${esc(name(c))}</span></span><span class="tick${on?' on':''}">${on?'✓':''}</span></button>`;
-  }).join('') : `<p class="empty">${rates ? 'No currency matches that.' : 'Connect to the internet once to load the currency list.'}</p>`;
+    const sub = name(c) + (m.where ? ' · ' + m.where : '');
+    return `<button class="pick" data-p="${esc(c)}">${flagHTML(c)}<span><span class="code3">${esc(c)}</span><span class="sub">${esc(sub)}</span></span><span class="tick${on?' on':''}">${on?'✓':''}</span></button>`;
+  }).join('') : `<p class="empty">${rates ? 'Nothing matches that. Try the country name.' : 'Connect to the internet once to load the currency list.'}</p>`;
 }
 function openSheet(){ $('q').value = ''; renderAll(); $('sheet').hidden = false; $('all').scrollTop = 0 }
 $('q').addEventListener('input', renderAll);
