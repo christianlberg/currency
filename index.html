@@ -671,11 +671,15 @@ function chart(p, cur, id){
 }
 function renderMetals(){
   if(tab === 'met') metalStamp();
-  const cur = state.list.includes(metal.cur) ? metal.cur : state.list[0];
-  const fx = cur === 'USD' ? 1 : convert(1, 'USD', cur);
+  const want = state.list.includes(metal.cur) ? metal.cur : state.list[0];
+  const wfx = want === 'USD' ? 1 : convert(1, 'USD', want), noRates = !isFinite(wfx);
+  // until exchange rates have loaded once, show US dollars; the saved choice stays as it is
+  const cur = noRates ? 'USD' : want, fx = noRates ? 1 : wfx;
+  const opts = noRates && !state.list.includes('USD') ? ['USD', ...state.list] : state.list;
   const pu = PRECIOUS_UNITS.find(u => u[0] === metal.unit) || PRECIOUS_UNITS[0], bu = BASE_UNITS.find(u => u[0] === metal.base) || BASE_UNITS[0];
   const seg = (name, opts, val) => `<div class="seg">${opts.map(([v, l]) => `<button data-${name}="${v}" class="${v === val ? 'on' : ''}">${l}</button>`).join('')}</div>`;
-  let h = `<div class="mbar"><select id="mcur" aria-label="Currency">${state.list.map(c => `<option${c === cur ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>` + `</div>`;
+  let h = `<div class="mbar"><select id="mcur" aria-label="Currency">${opts.map(c => `<option${c === cur ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>` + `</div>` +
+    (noRates ? `<p class="mnote" style="margin:8px 16px 0">Prices are in US dollars until exchange rates load.</p>` : '');
   const group = (title, name, units, u) => `<div class="mgroup"><h2>${title}</h2>${seg(name, units.map(x => [x[0], x[1]]), u[0])}</div>`;
   let kind = '';
   for(const m of METALS){
