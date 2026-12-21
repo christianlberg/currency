@@ -75,9 +75,14 @@ main.dragging{cursor:grabbing}
 .k.tool{grid-column:span 2;height:38px;font-size:16px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px;color:var(--green)}
 .k:disabled{opacity:.35}
 .sel{background:rgba(255,255,255,.3);border-radius:6px;padding:0 4px;margin-right:-2px}
-.tabs{display:flex;gap:4px;margin:8px max(16px,env(safe-area-inset-right,0px)) 8px max(16px,env(safe-area-inset-left,0px));padding:3px;background:var(--key);border-radius:12px}
-.tabs button{flex:1;height:34px;border-radius:9px;font-weight:600;font-size:15px;color:var(--mute)}
-.tabs button.on{background:var(--bg);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.view{flex:1;min-height:0;overflow:hidden}
+.track{display:flex;width:200%;height:100%;transition:transform .28s cubic-bezier(.2,.8,.2,1)}
+.track.met{transform:translateX(-50%)}
+.track.moving{transition:none}
+.page{width:50%;height:100%;display:flex;flex-direction:column}
+.hint{display:flex;align-items:center;gap:8px;min-height:44px;margin:0 16px 20px auto;color:var(--mute);font-size:13px;font-weight:600}
+.hint.back{margin:0 auto calc(env(safe-area-inset-bottom,0px) + 20px) 16px}
+.hint i{width:34px;height:34px;border-radius:50%;background:var(--key);color:var(--green);display:grid;place-items:center}
 .mbar{display:flex;flex-wrap:wrap;gap:8px;padding:4px 16px 12px;border-bottom:1px solid var(--line)}
 .mbar select{height:34px;border-radius:10px;border:1px solid var(--line);background:var(--key);color:var(--ink);font-size:15px;font-weight:600;padding:0 8px}
 .seg{display:flex;background:var(--key);border-radius:10px;padding:2px}
@@ -107,7 +112,7 @@ main.dragging{cursor:grabbing}
 .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 336px);transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:20px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9;white-space:nowrap}
 .toast.show{opacity:1}
 @media(min-height:900px){.k{height:56px}.k.tool{height:44px}}
-@media(prefers-reduced-motion:reduce){.caret,.spin svg{animation:none}}
+@media(prefers-reduced-motion:reduce){.caret,.spin svg{animation:none}.track{transition:none}}
 </style>
 </head>
 <body>
@@ -121,10 +126,10 @@ main.dragging{cursor:grabbing}
     <button class="hbtn round" id="refresh" aria-label="Refresh rates"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
     <button class="hbtn" id="editBtn">Edit</button>
   </header>
-  <nav class="tabs" id="tabs"><button data-tab="cur">Currency</button><button data-tab="met">Metals</button></nav>
-  <main id="list"></main>
-  <main id="metals" hidden></main>
-  <div class="pad" id="pad"></div>
+  <div class="view" id="view"><div class="track" id="track">
+    <section class="page" id="pageCur" aria-label="Currency"><main id="list"></main><div class="pad" id="pad"></div></section>
+    <section class="page" id="pageMet" aria-label="Metals"><main id="metals"></main></section>
+  </div></div>
 </div>
 <div class="sheet" id="sheet" hidden>
   <header>
@@ -283,11 +288,10 @@ function render(){
     return `<div class="row${isA ? ' active' : ''}" data-c="${esc(c)}" role="button">${flagHTML(c)}<span><span class="code3">${esc(c)}${here}</span><span class="sub">${esc(c === a ? name(c) : rate)}</span></span>${right}</div>`;
   }).join('');
   $('list').innerHTML = rows + `<button class="add" id="addBtn"><i>+</i>Add currency</button>` +
-    `<p class="note">${state.list.length} currencies · tap a row to type in it, hold and drag to reorder. <a href="https://www.exchangerate-api.com" rel="noopener">Rates by Exchange Rate API</a>, backup feed by fawazahmed0.</p>`;
-  $('pad').hidden = editing || tab === 'met';
-  $('list').hidden = tab === 'met'; $('metals').hidden = tab !== 'met'; $('editBtn').hidden = tab === 'met';
+    `<p class="note">${state.list.length} currencies · tap a row to type in it, hold and drag to reorder. <a href="https://www.exchangerate-api.com" rel="noopener">Rates by Exchange Rate API</a>, backup feed by fawazahmed0.</p>` + hint('met');
+  $('pad').hidden = editing;
+  $('track').classList.toggle('met', tab === 'met'); $('pageCur').inert = tab === 'met'; $('pageMet').inert = tab !== 'met'; $('editBtn').hidden = tab === 'met';
   $('title').textContent = tab === 'met' ? 'Metals' : 'Currency';
-  $('tabs').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   if(tab === 'met') renderMetals();
   $('editBtn').textContent = editing ? 'Done' : 'Edit';
   $('editBtn').classList.toggle('on', editing);
@@ -336,6 +340,7 @@ const cleanNum = v => { const r = Math.round(v * 1e8) / 1e8; return String(r) ==
 /* ---------- events ---------- */
 $('pad').addEventListener('click', ev => { const b = ev.target.closest('[data-k]'); if(b) press(b.dataset.k) });
 document.addEventListener('keydown', ev => {
+  if($('sheet').hidden && !editing && ev.target.tagName !== 'SELECT' && (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft')) return go(ev.key === 'ArrowRight' ? 'met' : 'cur');
   if(!$('sheet').hidden || editing || tab === 'met') return;
   if((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'z'){ ev.preventDefault(); return ev.shiftKey ? redo() : undo() }
   if(ev.metaKey || ev.ctrlKey) return;
@@ -618,7 +623,7 @@ function spark(p, cur){
     `<div class="mspan"><span>${esc(when(p[0][0], p[0][2]))}</span><span>${esc(when(p.at(-1)[0], p.at(-1)[2]))}</span></div>`;
 }
 function renderMetals(){
-  metalStamp();
+  if(tab === 'met') metalStamp();
   const cur = state.list.includes(metal.cur) ? metal.cur : state.list[0];
   const fx = cur === 'USD' ? 1 : convert(1, 'USD', cur);
   const pu = PRECIOUS_UNITS.find(u => u[0] === metal.unit) || PRECIOUS_UNITS[0], bu = BASE_UNITS.find(u => u[0] === metal.base) || BASE_UNITS[0];
@@ -642,14 +647,55 @@ function renderMetals(){
     else chart = `<p class="mnote">No free prices for ${m.short || m.name.toLowerCase()} in this range. Try a longer one.</p>`;
     h += `<section class="mcard"><div class="mhead"><span class="mname">${esc(m.name)}</span><span class="mprice">${isFinite(price) ? esc(fmt(price, cur)) + ' ' + esc(cur) : '—'}</span></div><div class="munit">${unit}${esc(note)}</div>${chart}</section>`;
   }
-  h += `<p class="note">Live prices for gold, silver, platinum, palladium and copper by <a href="https://gold-api.com" rel="noopener">gold-api.com</a>. Recent gold, silver, platinum and palladium history from the fawazahmed0 daily feed (from March 2024). Monthly history since 1960 from the World Bank Pink Sheet (CC BY 4.0); yearly history 1900–1959 from the US Geological Survey (Data Series 140) and, for gold, Timothy Green's tables. Steel is the USGS yearly US average to 2010; no free source has a current steel price. Aluminium, zinc, nickel and tin have no free live price; their latest figure is November 2024. Other currencies use today's exchange rate for every date.</p>`;
+  h += `<p class="note">Live prices for gold, silver, platinum, palladium and copper by <a href="https://gold-api.com" rel="noopener">gold-api.com</a>. Recent gold, silver, platinum and palladium history from the fawazahmed0 daily feed (from March 2024). Monthly history since 1960 from the World Bank Pink Sheet (CC BY 4.0); yearly history 1900–1959 from the US Geological Survey (Data Series 140) and, for gold, Timothy Green's tables. Steel is the USGS yearly US average to 2010; no free source has a current steel price. Aluminium, zinc, nickel and tin have no free live price; their latest figure is November 2024. Other currencies use today's exchange rate for every date.</p>` + hint('cur');
   $('metals').innerHTML = h;
 }
-$('tabs').addEventListener('click', ev => {
-  const b = ev.target.closest('[data-tab]'); if(!b || b.dataset.tab === tab) return;
-  tab = b.dataset.tab; editing = false; store.set('cx.tab', tab); render();
+/* ---------- two pages side by side: swipe left for metals, right for currency ---------- */
+// small arrow at the end of each page; it shows which way to swipe, and a tap works too
+function hint(to){
+  const a = `<i><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${to === 'met' ? 'M5 12h14M13 6l6 6-6 6' : 'M19 12H5M11 6l-6 6 6 6'}"/></svg></i>`;
+  return to === 'met' ? `<button class="hint" data-tab="met">Metals${a}</button>` : `<button class="hint back" data-tab="cur">${a}Currency</button>`;
+}
+function go(to){
+  if(to === tab) return;
+  tab = to; editing = false; store.set('cx.tab', tab); render();
   if(tab === 'met'){ if(Date.now() - (metal.fetched || 0) > 6e5) metalSpot(false); loadHistory() }
+}
+const track = $('track');
+let sw = null;   // the touch being followed: start point, page width, and whether it has become a swipe
+track.addEventListener('click', ev => { const b = ev.target.closest('[data-tab]'); if(b) go(b.dataset.tab) });
+track.addEventListener('touchstart', e => {
+  sw = null;
+  if(e.touches.length !== 1 || editing || drag || e.target.closest('select')) return;
+  const t = e.touches[0];
+  sw = { x:t.clientX, y:t.clientY, at:Date.now(), w:$('view').clientWidth || 360, dx:0, on:false, min:e.target.closest('.pad') ? 24 : 10 };
+}, {passive:true});
+track.addEventListener('touchmove', e => {
+  if(!sw) return;
+  if(drag || e.touches.length !== 1){ if(sw.on) settle(); sw = null; return }
+  const t = e.touches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y;
+  if(!sw.on){
+    if(Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)){ sw = null; return }     // scrolling, leave it alone
+    if(Math.abs(dx) < sw.min || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+    sw.on = true; cancelHold(); track.classList.add('moving');
+    if(tab === 'cur' && !$('metals').firstChild) renderMetals();
+    loadLong();
+  }
+  if(e.cancelable) e.preventDefault();
+  const past = (tab === 'cur') === (dx > 0);                                       // no page on that side
+  sw.dx = past ? dx / 4 : dx;
+  track.style.transform = `translateX(${(tab === 'met' ? -sw.w : 0) + sw.dx}px)`;
+}, {passive:false});
+function settle(){ track.classList.remove('moving'); track.style.transform = '' }
+track.addEventListener('touchend', () => {
+  if(!sw) return;
+  const s = sw; sw = null;
+  if(!s.on) return;
+  settle();
+  const to = s.dx < 0 ? 'met' : 'cur', quick = Math.abs(s.dx) / (Date.now() - s.at) > .4;
+  if(Math.abs(s.dx) > s.w * .3 || (quick && Math.abs(s.dx) > 40)) go(to);
 });
+track.addEventListener('touchcancel', () => { if(sw && sw.on) settle(); sw = null });
 $('metals').addEventListener('click', ev => {
   const u = ev.target.closest('[data-unit]'), b = ev.target.closest('[data-base]'), r = ev.target.closest('[data-range]');
   if(u){ metal.unit = u.dataset.unit; store.set('cx.metal', metal); renderMetals() }
