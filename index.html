@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#07130d" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Currency">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-512.png">
@@ -125,14 +125,18 @@ main.dragging{cursor:grabbing}
 .empty{padding:40px 16px;text-align:center;color:var(--mute)}
 .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 336px);transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:20px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9;white-space:nowrap}
 .toast.show{opacity:1}
-/* home-screen app: use the whole screen, with a green band behind the clock, which iOS draws in white */
-@media(display-mode:standalone){.app{height:100vh}.sheet{bottom:auto;height:100vh}
-body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--green);z-index:6}}
+/* home-screen app: fill exactly what iOS gives us, whether the page starts below the clock (no top gap reported) or under it.
+   .topbar is a plain strip along the top edge: iOS blurs the top of the page unless something solid is fixed there */
+.topbar{display:none}
+@media(display-mode:standalone){.app,.sheet{height:calc(100% + env(safe-area-inset-top,0px));height:min(100lvh,calc(100% + env(safe-area-inset-top,0px)))}.sheet{bottom:auto}
+.topbar{display:block;position:fixed;top:0;left:0;right:0;height:calc(env(safe-area-inset-top,0px) + 12px);background-color:var(--bg);z-index:6}
+header{padding-top:calc(env(safe-area-inset-top,0px) + 14px)}}
 @media(min-height:900px){.k{height:56px}}
 @media(prefers-reduced-motion:reduce){.caret,.spin svg{animation:none}.track{transition:none}}
 </style>
 </head>
 <body>
+<div class="topbar" aria-hidden="true"></div>
 <div class="app">
   <header>
     <div style="flex:1;min-width:0">
