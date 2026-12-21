@@ -75,6 +75,22 @@ main.dragging{cursor:grabbing}
 .k.tool{grid-column:span 2;height:38px;font-size:16px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px;color:var(--green)}
 .k:disabled{opacity:.35}
 .sel{background:rgba(255,255,255,.3);border-radius:6px;padding:0 4px;margin-right:-2px}
+.tabs{display:flex;gap:4px;margin:8px max(16px,env(safe-area-inset-right,0px)) 8px max(16px,env(safe-area-inset-left,0px));padding:3px;background:var(--key);border-radius:12px}
+.tabs button{flex:1;height:34px;border-radius:9px;font-weight:600;font-size:15px;color:var(--mute)}
+.tabs button.on{background:var(--bg);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.mbar{display:flex;flex-wrap:wrap;gap:8px;padding:4px 16px 12px;border-bottom:1px solid var(--line)}
+.mbar select{height:34px;border-radius:10px;border:1px solid var(--line);background:var(--key);color:var(--ink);font-size:15px;font-weight:600;padding:0 8px}
+.seg{display:flex;background:var(--key);border-radius:10px;padding:2px}
+.seg button{height:30px;padding:0 10px;border-radius:8px;font-size:14px;font-weight:600;color:var(--mute)}
+.seg button.on{background:var(--green);color:#fff}
+.mcard{padding:14px 16px;border-bottom:1px solid var(--line)}
+.mhead{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.mname{font-weight:700;font-size:18px}
+.mprice{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.munit{font-size:13px;color:var(--mute);text-align:right}
+.mchg{font-size:13px;margin-top:6px;font-variant-numeric:tabular-nums}.mchg.up{color:var(--green)}.mchg.down{color:var(--danger)}
+.spark{width:100%;height:80px;display:block;margin-top:4px}
+.mnote{font-size:13px;color:var(--mute);margin:8px 0 0}
 [hidden]{display:none!important}
 .sheet{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;z-index:5}
 .sheet header{gap:12px}
@@ -94,14 +110,16 @@ main.dragging{cursor:grabbing}
 <div class="app">
   <header>
     <div>
-      <h1>Currency</h1>
+      <h1 id="title">Currency</h1>
       <div class="stamp"><span class="dot" id="dot"></span><span id="stamp">Loading rates…</span></div>
     </div>
     <div class="hgap"></div>
     <button class="hbtn round" id="refresh" aria-label="Refresh rates"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
     <button class="hbtn" id="editBtn">Edit</button>
   </header>
+  <nav class="tabs" id="tabs"><button data-tab="cur">Currency</button><button data-tab="met">Metals</button></nav>
   <main id="list"></main>
+  <main id="metals" hidden></main>
   <div class="pad" id="pad"></div>
 </div>
 <div class="sheet" id="sheet" hidden>
@@ -237,6 +255,7 @@ async function refresh(manual){
 
 /* ---------- render ---------- */
 function stamp(){
+  if(tab === 'met') return metalStamp();
   const dot = $('dot');
   if(!rates){ dot.className = 'dot err'; $('stamp').textContent = 'No rates yet · connect once'; return }
   const d = new Date(rates.updated);
@@ -261,7 +280,11 @@ function render(){
   }).join('');
   $('list').innerHTML = rows + `<button class="add" id="addBtn"><i>+</i>Add currency</button>` +
     `<p class="note">${state.list.length} currencies · tap a row to type in it, hold and drag to reorder. <a href="https://www.exchangerate-api.com" rel="noopener">Rates by Exchange Rate API</a>, backup feed by fawazahmed0.</p>`;
-  $('pad').hidden = editing;
+  $('pad').hidden = editing || tab === 'met';
+  $('list').hidden = tab === 'met'; $('metals').hidden = tab !== 'met'; $('editBtn').hidden = tab === 'met';
+  $('title').textContent = tab === 'met' ? 'Metals' : 'Currency';
+  $('tabs').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  if(tab === 'met') renderMetals();
   $('editBtn').textContent = editing ? 'Done' : 'Edit';
   $('editBtn').classList.toggle('on', editing);
   $('undo').disabled = !hist.u.length; $('redo').disabled = !hist.r.length;
@@ -309,7 +332,7 @@ const cleanNum = v => { const r = Math.round(v * 1e8) / 1e8; return String(r) ==
 /* ---------- events ---------- */
 $('pad').addEventListener('click', ev => { const b = ev.target.closest('[data-k]'); if(b) press(b.dataset.k) });
 document.addEventListener('keydown', ev => {
-  if(!$('sheet').hidden || editing) return;
+  if(!$('sheet').hidden || editing || tab === 'met') return;
   if((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'z'){ ev.preventDefault(); return ev.shiftKey ? redo() : undo() }
   if(ev.metaKey || ev.ctrlKey) return;
   const m = {'*':'×','/':'÷','-':'−','Backspace':'⌫','Enter':'=','Escape':'C',',':'.'};
@@ -337,7 +360,7 @@ $('list').addEventListener('click', ev => {
   render();
 });
 $('editBtn').onclick = () => { editing = !editing; render() };
-$('refresh').onclick = () => refresh(true);
+$('refresh').onclick = () => tab === 'met' ? metalSpot(true) : refresh(true);
 
 /* ---------- hold and drag to reorder ---------- */
 const listEl = $('list');
@@ -483,6 +506,108 @@ function detect(){
   setTimeout(() => toast((had ? 'Local currency: ' : 'Added local currency: ') + c), 400);
 }
 
+
+/* ---------- metals tab: spot prices and history ---------- */
+const METALS = [{k:'xau', sym:'XAU', name:'Gold'}, {k:'xag', sym:'XAG', name:'Silver'}, {k:'xpt', sym:'XPT', name:'Platinum'}, {k:'hg', sym:'HG', name:'Copper'}];
+const OZ_G = 31.1034768, LB_KG = 0.45359237;
+const HISTORY_FROM = '2024-03-06';     // the free daily feed with metal prices starts here
+let tab = store.get('cx.tab', 'cur');
+let metal = store.get('cx.metal', { spot:null, fetched:0, unit:'oz', cur:null, range:'1M' });
+let mhist = store.get('cx.mhist', {}); // 'YYYY-MM-DD' -> {xau, xag, xpt} in USD per troy ounce, or null if that day is missing
+const iso = d => d.toISOString().slice(0, 10);
+async function dayRates(date){
+  let j;
+  try{ j = await getJSON(`https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@${date}/v1/currencies/usd.min.json`) }
+  catch(e){ j = await getJSON(`https://${date}.currency-api.pages.dev/v1/currencies/usd.min.json`) }
+  const u = j.usd || {}, o = {};
+  for(const k of ['xau','xag','xpt']) if(u[k] > 0) o[k] = 1 / u[k];
+  if(!o.xau) throw new Error('no metals');
+  return o;
+}
+async function metalSpot(manual){
+  $('refresh').classList.add('spin');
+  const got = {};
+  await Promise.allSettled(METALS.map(async m => {
+    const j = await getJSON('https://api.gold-api.com/price/' + m.sym);
+    if(j.price > 0) got[m.k] = { usd:j.price, at:Date.parse(j.updatedAt) || Date.now() };
+  }));
+  if(['xau','xag','xpt'].some(k => !got[k])){            // backup: yesterday's close from the daily feed
+    try{ const d = await dayRates('latest'); for(const k of ['xau','xag','xpt']) if(!got[k] && d[k]) got[k] = { usd:d[k], at:Date.now() } }catch(e){}
+  }
+  $('refresh').classList.remove('spin');
+  if(Object.keys(got).length){ metal.spot = { ...(metal.spot || {}), ...got }; metal.fetched = Date.now(); store.set('cx.metal', metal); if(manual) toast('Prices updated') }
+  else if(manual) toast(metal.spot ? 'Offline · using saved prices' : 'Could not load prices');
+  if(tab === 'met') render();
+}
+function rangeDates(r){
+  const out = [], now = Date.now(), from = Date.parse(HISTORY_FROM + 'T00:00:00Z');
+  const step = r === '1M' ? 1 : r === '1Y' ? 7 : 30;
+  const span = r === '1M' ? 30 : r === '1Y' ? 364 : Math.floor((now - from) / 864e5);
+  for(let i = span; i >= 1; i -= step){ const t = now - i * 864e5; if(t >= from) out.push(iso(new Date(t))) }
+  return out;
+}
+let loadingHist = false;
+async function loadHistory(){
+  if(loadingHist) return; loadingHist = true;
+  const need = rangeDates(metal.range).filter(d => !(d in mhist));
+  for(let i = 0; i < need.length; i += 8){
+    await Promise.allSettled(need.slice(i, i + 8).map(async d => {
+      try{ mhist[d] = await dayRates(d) }catch(e){ if(Date.now() - Date.parse(d) > 3 * 864e5) mhist[d] = null }
+    }));
+    store.set('cx.mhist', mhist);
+    if(tab === 'met') renderMetals();
+  }
+  loadingHist = false;
+}
+function metalStamp(){
+  const s = metal.spot && metal.spot.xau;
+  $('dot').className = !s ? 'dot err' : Date.now() - metal.fetched < 36e5 ? 'dot' : 'dot off';
+  $('stamp').textContent = s ? 'Prices from ' + new Date(s.at).toLocaleString(undefined, {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}) : 'No prices yet · connect once';
+}
+function spark(p, cur){
+  const W = 320, H = 90, lo = Math.min(...p), hi = Math.max(...p), r = hi - lo || 1;
+  const xy = p.map((v, i) => `${(i / (p.length - 1) * W).toFixed(1)},${(H - 4 - (v - lo) / r * (H - 8)).toFixed(1)}`).join(' ');
+  const ch = (p.at(-1) / p[0] - 1) * 100, up = ch >= 0;
+  return `<div class="mchg ${up ? 'up' : 'down'}">${up ? '▲' : '▼'} ${Math.abs(ch).toFixed(1)}% · low ${esc(fmt(lo, cur))} · high ${esc(fmt(hi, cur))}</div>` +
+    `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${xy}" fill="none" stroke="${up ? 'var(--green)' : 'var(--danger)'}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
+}
+function renderMetals(){
+  metalStamp();
+  const cur = state.list.includes(metal.cur) ? metal.cur : state.list[0];
+  const fx = cur === 'USD' ? 1 : convert(1, 'USD', cur), g = metal.unit === 'g';
+  const dates = rangeDates(metal.range);
+  const seg = (name, opts, val) => `<div class="seg">${opts.map(([v, l]) => `<button data-${name}="${v}" class="${v === val ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  let h = `<div class="mbar"><select id="mcur" aria-label="Currency">${state.list.map(c => `<option${c === cur ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>` +
+    seg('unit', [['oz','Troy oz'],['g','Gram']], metal.unit) + seg('range', [['1M','1M'],['1Y','1Y'],['all','Since 2024']], metal.range) + `</div>`;
+  for(const m of METALS){
+    const s = metal.spot && metal.spot[m.k], cu = m.k === 'hg';
+    const per = cu ? (g ? 1 / LB_KG : 1) : (g ? 1 / OZ_G : 1);
+    const unit = cu ? (g ? 'per kg' : 'per lb') : (g ? 'per gram' : 'per troy ounce');
+    const price = s ? s.usd * fx * per : NaN;
+    let chart;
+    if(cu) chart = `<p class="mnote">No free source has copper's price history, so there's no chart.</p>`;
+    else {
+      const pts = dates.map(d => mhist[d] && mhist[d][m.k]).filter(Boolean).map(v => v * fx * per);
+      if(isFinite(price)) pts.push(price);
+      chart = pts.length > 2 ? spark(pts, cur) : `<p class="mnote">${navigator.onLine ? 'Loading price history…' : 'Price history needs a connection once.'}</p>`;
+    }
+    h += `<section class="mcard"><div class="mhead"><span class="mname">${m.name}</span><span class="mprice">${isFinite(price) ? esc(fmt(price, cur)) + ' ' + esc(cur) : '—'}</span></div><div class="munit">${unit}</div>${chart}</section>`;
+  }
+  h += `<p class="note">Live prices by <a href="https://gold-api.com" rel="noopener">gold-api.com</a>. Gold, silver and platinum history from the fawazahmed0 daily feed, which starts in March 2024. Copper is the COMEX copper price.</p>`;
+  $('metals').innerHTML = h;
+}
+$('tabs').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-tab]'); if(!b || b.dataset.tab === tab) return;
+  tab = b.dataset.tab; editing = false; store.set('cx.tab', tab); render();
+  if(tab === 'met'){ if(Date.now() - (metal.fetched || 0) > 6e5) metalSpot(false); loadHistory() }
+});
+$('metals').addEventListener('click', ev => {
+  const u = ev.target.closest('[data-unit]'), r = ev.target.closest('[data-range]');
+  if(u){ metal.unit = u.dataset.unit; store.set('cx.metal', metal); renderMetals() }
+  if(r){ metal.range = r.dataset.range; store.set('cx.metal', metal); renderMetals(); loadHistory() }
+});
+$('metals').addEventListener('change', ev => { if(ev.target.id === 'mcur'){ metal.cur = ev.target.value; store.set('cx.metal', metal); renderMetals() } });
+
 /* ---------- start ---------- */
 state.list = state.list.filter(isMoney);
 if(!state.list.length) state.list = ['USD'];
@@ -491,10 +616,12 @@ checkSession();
 detect();
 render();
 refresh(false);
+if(tab === 'met'){ metalSpot(false); loadHistory() }
 document.addEventListener('visibilitychange', () => {
   if(document.visibilityState === 'hidden') return touch();
   const was = overwrite; checkSession(); if(overwrite !== was) render();
   if(document.visibilityState === 'visible'){ const before = state.lastLocal; detect(); if(state.lastLocal !== before) render() }
+  if(document.visibilityState === 'visible' && tab === 'met' && Date.now() - (metal.fetched || 0) > 6e5){ metalSpot(false); loadHistory() }
   if(document.visibilityState === 'visible' && (!rates || Date.now() - (rates.fetched || 0) > 36e5)) refresh(false);
 });
 window.addEventListener('pagehide', touch);
