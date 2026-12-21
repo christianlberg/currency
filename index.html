@@ -92,6 +92,8 @@ main.dragging{cursor:grabbing}
 .spark{width:100%;height:80px;display:block;margin-top:4px}
 .mspan{display:flex;justify-content:space-between;font-size:12px;color:var(--mute)}
 .mbar .seg button{padding:0 8px}
+.mgroup{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:18px 16px 4px}
+.mgroup h2{margin:0;font-size:17px;font-weight:700}
 .mnote{font-size:13px;color:var(--mute);margin:8px 0 0}
 [hidden]{display:none!important}
 .sheet{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;z-index:5}
@@ -524,6 +526,9 @@ const METALS = [
   {k:'steel', name:'Steel (US average)', short:'steel', kind:'t'},
 ];
 const OZ_G = 31.1034768, LB_PER_T = 2204.62262;
+// [key, button, label, multiplier]: precious prices are held per troy ounce, base metals per tonne
+const PRECIOUS_UNITS = [['oz','Troy oz','per troy ounce',1], ['g','Gram','per gram',1 / OZ_G], ['kg','Kilogram','per kilogram',1000 / OZ_G]];
+const BASE_UNITS = [['t','Tonne','per tonne',1], ['kg','Kilogram','per kilogram',1 / 1000]];
 const DAILY_FROM = '2024-03-06';   // the free daily feed with gold, silver, platinum and palladium starts here
 const RANGES = [['1M', 31], ['1Y', 366], ['10Y', 3653], ['50Y', 18263], ['Max', 1e6]];
 let tab = store.get('cx.tab', 'cur');
@@ -615,14 +620,18 @@ function spark(p, cur){
 function renderMetals(){
   metalStamp();
   const cur = state.list.includes(metal.cur) ? metal.cur : state.list[0];
-  const fx = cur === 'USD' ? 1 : convert(1, 'USD', cur), small = metal.unit === 'g';
+  const fx = cur === 'USD' ? 1 : convert(1, 'USD', cur);
+  const pu = PRECIOUS_UNITS.find(u => u[0] === metal.unit) || PRECIOUS_UNITS[0], bu = BASE_UNITS.find(u => u[0] === metal.base) || BASE_UNITS[0];
   const since = Date.now() - rangeDays() * 864e5;
   const seg = (name, opts, val) => `<div class="seg">${opts.map(([v, l]) => `<button data-${name}="${v}" class="${v === val ? 'on' : ''}">${l}</button>`).join('')}</div>`;
   let h = `<div class="mbar"><select id="mcur" aria-label="Currency">${state.list.map(c => `<option${c === cur ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>` +
-    seg('unit', [['oz','Troy oz · tonne'],['g','Gram · kg']], metal.unit) + seg('range', RANGES.map(r => [r[0], r[0]]), metal.range) + `</div>`;
+    seg('range', RANGES.map(r => [r[0], r[0]]), metal.range) + `</div>`;
+  const group = (title, name, units, u) => `<div class="mgroup"><h2>${title}</h2>${seg(name, units.map(x => [x[0], x[1]]), u[0])}</div>`;
+  let kind = '';
   for(const m of METALS){
-    const per = m.kind === 'oz' ? (small ? 1 / OZ_G : 1) : (small ? 1 / 1000 : 1);
-    const unit = m.kind === 'oz' ? (small ? 'per gram' : 'per troy ounce') : (small ? 'per kg' : 'per tonne');
+    if(m.kind !== kind){ kind = m.kind; h += kind === 'oz' ? group('Precious metals', 'unit', PRECIOUS_UNITS, pu) : group('Base metals', 'base', BASE_UNITS, bu) }
+    const u = m.kind === 'oz' ? pu : bu, per = u[3];
+    const unit = u[2];
     const all = series(m), last = all.at(-1), s = metal.spot && metal.spot[m.k];
     const price = last ? last[1] * fx * per : NaN;
     const note = !last ? '' : s && last[0] === s.at ? '' : ` · price from ${when(last[0], last[2])}, the latest free figure`;
@@ -642,8 +651,9 @@ $('tabs').addEventListener('click', ev => {
   if(tab === 'met'){ if(Date.now() - (metal.fetched || 0) > 6e5) metalSpot(false); loadHistory() }
 });
 $('metals').addEventListener('click', ev => {
-  const u = ev.target.closest('[data-unit]'), r = ev.target.closest('[data-range]');
+  const u = ev.target.closest('[data-unit]'), b = ev.target.closest('[data-base]'), r = ev.target.closest('[data-range]');
   if(u){ metal.unit = u.dataset.unit; store.set('cx.metal', metal); renderMetals() }
+  if(b){ metal.base = b.dataset.base; store.set('cx.metal', metal); renderMetals() }
   if(r){ metal.range = r.dataset.range; store.set('cx.metal', metal); renderMetals(); loadHistory() }
 });
 $('metals').addEventListener('change', ev => { if(ev.target.id === 'mcur'){ metal.cur = ev.target.value; store.set('cx.metal', metal); renderMetals() } });
