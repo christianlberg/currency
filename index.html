@@ -45,7 +45,7 @@ header h1{font-size:28px;line-height:1.05;letter-spacing:-.02em;margin:0;font-we
 @keyframes sp{to{transform:rotate(360deg)}}
 main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 .row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;padding:12px max(16px,env(safe-area-inset-right,0px)) 12px max(16px,env(safe-area-inset-left,0px));border-bottom:1px solid var(--line);min-height:62px;width:100%;text-align:left}
-.row{position:relative;background:var(--bg);-webkit-touch-callout:none}
+.row{position:relative;background:var(--bg);-webkit-touch-callout:none;touch-action:manipulation}   /* manipulation: no double-tap zoom, so a double-tap reaches the app */
 .row.active{background:var(--green);color:var(--on);border-color:var(--green)}
 .row.lift{z-index:3;box-shadow:0 12px 32px rgba(0,0,0,.22);transition:none!important}
 main.dragging{cursor:grabbing}
@@ -178,7 +178,9 @@ let editing = false, fresh = true;
 
 /* ---------- sessions: old figures stay on screen, but the first key of a new session types over them ---------- */
 const NEW_SESSION_AFTER_MINUTES = 15;   // away at least this long and the next open starts a new session
-let overwrite = false;                  // true until the first key press of a new session
+let overwrite = false;                  // true until the first key press of a new session, or after a double-tap
+const DOUBLE_TAP_MS = 350;              // two taps on the same row this close together select its figure
+let lastTap = null;                     // {c, at} of the last single tap on a row
 const touch = () => store.set('cx.seen', Date.now());
 function checkSession(){
   if(Date.now() - store.get('cx.seen', 0) >= NEW_SESSION_AFTER_MINUTES * 6e4){ overwrite = true; lastKind = null }
@@ -312,7 +314,7 @@ function render(){
     return `<div class="row${isA ? ' active' : ''}" data-c="${esc(c)}" role="button">${flagHTML(c)}<span><span class="code3">${esc(c)}${here}</span><span class="sub">${esc(c === a ? name(c) : rate)}</span></span>${right}</div>`;
   }).join('');
   $('list').innerHTML = rows + `<button class="add" id="addBtn"><i>+</i>Add currency</button>` +
-    `<p class="note">${state.list.length} currencies · tap a row to type in it, hold and drag to reorder. <a href="https://www.exchangerate-api.com" rel="noopener">Rates by Exchange Rate API</a>, backup feed by fawazahmed0.</p>` + hint('met');
+    `<p class="note">${state.list.length} currencies · tap a row to type in it, double-tap to type over its figure, hold and drag to reorder. <a href="https://www.exchangerate-api.com" rel="noopener">Rates by Exchange Rate API</a>, backup feed by fawazahmed0.</p>` + hint('met');
   $('pad').hidden = editing;
   $('track').classList.toggle('met', tab === 'met'); $('pageCur').inert = tab === 'met'; $('pageMet').inert = tab !== 'met'; $('editBtn').hidden = tab === 'met';
   $('undo').hidden = $('redo').hidden = tab === 'met' || editing;   // they only act on the figures you type
@@ -382,6 +384,9 @@ $('list').addEventListener('click', ev => {
   if(!row || editing) return;
   const c = row.dataset.c;
   touch();
+  const now = Date.now(), dbl = !!lastTap && lastTap.c === c && now - lastTap.at < DOUBLE_TAP_MS;
+  lastTap = dbl ? null : {c, at:now};
+  if(dbl){ overwrite = true; lastKind = null; return render() }   // double-tap: select the figure so the next digit or ⌫ types over it
   if(c === state.active) return;
   const v = convert(evaluate(state.expr), state.active, c);
   remember('row');
