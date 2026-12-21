@@ -527,7 +527,7 @@ const METALS = [
 ];
 const OZ_G = 31.1034768, LB_PER_T = 2204.62262;
 // [key, button, label, multiplier]: precious prices are held per troy ounce, base metals per tonne
-const PRECIOUS_UNITS = [['oz','Troy oz','per troy ounce',1], ['g','Gram','per gram',1 / OZ_G], ['kg','Kilogram','per kilogram',1000 / OZ_G]];
+const PRECIOUS_UNITS = [['oz','Troy oz','per troy ounce',1], ['g','Gram','per gram',1 / OZ_G], ['kg','Kilogram','per kilogram',1000 / OZ_G], ['t','Tonne','per tonne',1e6 / OZ_G]];
 const BASE_UNITS = [['t','Tonne','per tonne',1], ['kg','Kilogram','per kilogram',1 / 1000]];
 const DAILY_FROM = '2024-03-06';   // the free daily feed with gold, silver, platinum and palladium starts here
 const RANGES = [['1M', 31], ['1Y', 366], ['10Y', 3653], ['50Y', 18263], ['Max', 1e6]];
