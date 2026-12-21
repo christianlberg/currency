@@ -94,8 +94,18 @@ main.dragging{cursor:grabbing}
 .mprice{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 .munit{font-size:13px;color:var(--mute);text-align:right}
 .mchg{font-size:13px;margin-top:6px;font-variant-numeric:tabular-nums}.mchg.up{color:var(--green)}.mchg.down{color:var(--danger)}
-.spark{width:100%;height:80px;display:block;margin-top:4px}
-.mspan{display:flex;justify-content:space-between;font-size:12px;color:var(--mute)}
+
+.chart{display:block;margin-top:8px;overflow:visible}
+.chart text{font-size:12px;fill:var(--mute);font-variant-numeric:tabular-nums}
+.chart .tag{fill:#fff;font-weight:600}
+.chart .grid{stroke:var(--line);stroke-width:1}
+.chart .base{stroke:#e5683f;stroke-width:1.5;stroke-dasharray:6 5}
+.ranges{display:flex;margin-top:6px}
+.ranges button{flex:1;height:40px;font-size:13px;font-weight:500;color:var(--mute);position:relative;border-radius:20px}
+.ranges button+button::before{content:"";position:absolute;left:0;top:13px;height:14px;width:1px;background:var(--line)}
+.ranges button.on{color:#e5683f;font-weight:700;background:light-dark(#fff,#2a302d);box-shadow:0 1px 6px rgba(0,0,0,.22)}
+.ranges button.on::before,.ranges button.on+button::before{display:none}
+.ranges button:disabled{opacity:.35}
 .mbar .seg button{padding:0 8px}
 .mgroup{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:18px 16px 4px}
 .mgroup h2{margin:0;font-size:17px;font-weight:700}
@@ -535,10 +545,13 @@ const OZ_G = 31.1034768, LB_PER_T = 2204.62262;
 const PRECIOUS_UNITS = [['oz','Troy oz','per troy ounce',1], ['g','Gram','per gram',1 / OZ_G], ['kg','Kilogram','per kilogram',1000 / OZ_G], ['t','Tonne','per tonne',1e6 / OZ_G]];
 const BASE_UNITS = [['t','Tonne','per tonne',1], ['kg','Kilogram','per kilogram',1 / 1000]];
 const DAILY_FROM = '2024-03-06';   // the free daily feed with gold, silver, platinum and palladium starts here
-const RANGES = [['1M', 31], ['1Y', 366], ['10Y', 3653], ['50Y', 18263], ['Max', 1e6]];
+// range buttons under each graph: how far back each one starts
+const DAY = 864e5, ago = d => Date.now() - d * DAY;
+const RANGES = { '1M':() => ago(31), '3M':() => ago(92), '6M':() => ago(183), 'YTD':() => Date.UTC(new Date().getUTCFullYear(), 0, 1), '1Y':() => ago(366), '5Y':() => ago(1827), '10Y':() => ago(3653), '50Y':() => ago(18263), 'All':() => -1e15 };
 let tab = store.get('cx.tab', 'cur');
-let metal = store.get('cx.metal', { spot:null, fetched:0, unit:'oz', cur:null, range:'1Y' });
-if(!RANGES.some(r => r[0] === metal.range)) metal.range = '1Y';
+let metal = store.get('cx.metal', { spot:null, fetched:0, unit:'oz', cur:null });
+if(!metal.ranges) metal.ranges = {};      // metal key -> chosen range
+const rangeOf = m => RANGES[metal.ranges[m.k]] ? metal.ranges[m.k] : m.daily ? '1Y' : 'All';
 let mhist = store.get('cx.mhist', {}); // 'YYYY-MM-DD' -> {xau, xag, xpt, xpd} USD per troy ounce, or null if that day is missing
 let longHist = null;                   // bundled metals-history.json: annual 1900-1959, monthly since 1960
 const iso = d => d.toISOString().slice(0, 10);
@@ -571,24 +584,25 @@ async function metalSpot(manual){
   else if(manual) toast(metal.spot ? 'Offline · using saved prices' : 'Could not load prices');
   if(tab === 'met') render();
 }
-const rangeDays = () => (RANGES.find(r => r[0] === metal.range) || RANGES[1])[1];
-// days to fetch from the daily feed: daily for 1M, weekly for 1Y, the 1st of each month for longer ranges
-function dailyDates(){
-  const out = [], now = Date.now(), from = Date.parse(DAILY_FROM + 'T00:00:00Z'), days = rangeDays();
-  if(days <= 31){ for(let i = 30; i >= 1; i--) out.push(iso(new Date(now - i * 864e5))); }
-  else if(days <= 366){ for(let i = 364; i >= 1; i -= 7) out.push(iso(new Date(now - i * 864e5))); }
+// days to fetch from the daily feed: closer together for short ranges, the 1st of each month for long ones
+function dailyDates(range){
+  const out = [], now = Date.now(), from = Date.parse(DAILY_FROM + 'T00:00:00Z'), days = (now - RANGES[range]()) / DAY;
+  const step = days <= 32 ? 1 : days <= 93 ? 2 : days <= 184 ? 4 : days <= 367 ? 7 : 0;
+  if(step) for(let i = Math.floor(days); i >= 1; i -= step) out.push(iso(new Date(now - i * DAY)));
   else { const d = new Date(from); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + 1);
-    while(d.getTime() < now - 864e5){ out.push(iso(d)); d.setUTCMonth(d.getUTCMonth() + 1) } }
+    while(d.getTime() < now - DAY){ out.push(iso(d)); d.setUTCMonth(d.getUTCMonth() + 1) } }
   return out.filter(d => Date.parse(d) >= from);
 }
 let loadingHist = false;
+const tried = new Set();               // days asked for since the app opened, so a missing day is not asked for twice
+const wanted = () => [...new Set(METALS.filter(m => m.daily).flatMap(m => dailyDates(rangeOf(m))))].filter(d => !(d in mhist) && !tried.has(d)).sort();
 async function loadHistory(){
   loadLong();
   if(loadingHist) return; loadingHist = true;
-  const need = dailyDates().filter(d => !(d in mhist));
-  for(let i = 0; i < need.length; i += 8){
-    await Promise.allSettled(need.slice(i, i + 8).map(async d => {
-      try{ mhist[d] = await dayRates(d) }catch(e){ if(Date.now() - Date.parse(d) > 3 * 864e5) mhist[d] = null }
+  for(let need; (need = wanted().slice(0, 8)).length;){
+    await Promise.allSettled(need.map(async d => {
+      tried.add(d);
+      try{ mhist[d] = await dayRates(d) }catch(e){ if(navigator.onLine && Date.now() - Date.parse(d) > 3 * DAY) mhist[d] = null }
     }));
     store.set('cx.mhist', mhist);
     if(tab === 'met') renderMetals();
@@ -597,11 +611,11 @@ async function loadHistory(){
 }
 // every known price for a metal, oldest first, as [time, USD per base unit]
 function series(m){
-  const pts = [];
-  const lh = longHist && longHist.series[m.k];
-  if(lh) for(const [d, v] of lh) pts.push([tsOf(d), v, d.length === 4]);
-  const lastLong = pts.length ? pts.at(-1)[0] : 0;
-  if(m.daily) for(const d of Object.keys(mhist).sort()){ const v = mhist[d] && mhist[d][m.k]; const t = Date.parse(d); if(v && t > lastLong) pts.push([t, v]) }
+  const day = m.daily ? Object.keys(mhist).sort().filter(d => mhist[d] && mhist[d][m.k]).map(d => [Date.parse(d), mhist[d][m.k]]) : [];
+  const lh = longHist && longHist.series[m.k], pts = [];
+  // monthly figures fill in wherever there is no daily one within three weeks
+  if(lh) for(const [d, v] of lh){ const t = tsOf(d); if(!day.some(x => Math.abs(x[0] - t) < 21 * DAY)) pts.push([t, v, d.length === 4]) }
+  pts.push(...day); pts.sort((a, b) => a[0] - b[0]);
   const s = metal.spot && metal.spot[m.k];
   if(s && (!pts.length || s.at > pts.at(-1)[0])) pts.push([s.at, s.usd]);
   return pts;
@@ -612,25 +626,56 @@ function metalStamp(){
   $('stamp').textContent = s ? 'Prices from ' + new Date(s.at).toLocaleString(undefined, {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}) : 'No prices yet · connect once';
 }
 const when = (t, yearOnly) => yearOnly ? String(new Date(t).getUTCFullYear()) : new Date(t).toLocaleDateString(undefined, {month:'short', year:'numeric'});
-function spark(p, cur){
-  const W = 320, H = 90, vs = p.map(x => x[1]), lo = Math.min(...vs), hi = Math.max(...vs), r = hi - lo || 1;
+// round steps for the scales: 1, 2, 2.5 or 5 times a power of ten
+function niceStep(span, n){ const raw = span / n, e = 10 ** Math.floor(Math.log10(raw)); return [1, 2, 2.5, 5, 10].find(k => k * e >= raw) * e }
+const compact = (v, sig) => v.toLocaleString('en-US', {notation:'compact', maximumSignificantDigits:sig});
+function dateTicks(t0, t1){
+  const out = [], days = (t1 - t0) / DAY, a = new Date(t0), Y = a.getUTCFullYear();
+  const lab = (t, o) => new Date(t).toLocaleDateString('en-GB', {...o, timeZone:'UTC'});
+  if(days <= 45){ for(let t = Math.ceil(t0 / DAY) * DAY + 3 * DAY; t < t1; t += 7 * DAY) out.push([t, lab(t, {day:'numeric', month:'short'})]) }
+  else if(days <= 800){
+    const step = days <= 200 ? 1 : days <= 250 ? 2 : 3;
+    for(let i = 0; i < 40; i++){ const t = Date.UTC(Y, i * step, 1); if(t > t1) break; const d = new Date(t); if(t >= t0) out.push([t, d.getUTCMonth() ? lab(t, {month:'short'}) : String(d.getUTCFullYear())]) }
+  } else {
+    const n = days / 365.25, step = [1, 2, 5, 10, 20, 25, 50].find(k => n / k <= 6) || 50;
+    for(let y = Math.ceil(Y / step) * step; ; y += step){ const t = Date.UTC(y, 0, 1); if(t > t1) break; if(t >= t0) out.push([t, String(y)]) }
+  }
+  return out;
+}
+// shaded price graph: scale on the right, dates below, a dashed line at the starting price, a tag at the latest
+function chart(p, cur, id){
+  const vs = p.map(x => x[1]), first = vs[0], last = vs.at(-1), top = Math.max(...vs), low = Math.min(...vs);
+  const span = top - low || Math.abs(top) || 1, lo = Math.max(0, low - span * .07), hi = top + span * .07;
+  const step = niceStep(hi - lo, 5), dec = step >= 1 ? (step % 1 ? 1 : 0) : Math.min(5, Math.ceil(-Math.log10(step) + (/^[^1-9]*25/.test(String(step)) ? 1 : 0)));
+  const axis = v => hi >= 1e5 ? compact(v, 4) : v.toLocaleString('en-US', {minimumFractionDigits:dec, maximumFractionDigits:dec});
+  const tag = last >= 1e5 ? compact(last, 5) : last >= 1e4 ? Math.round(last).toLocaleString('en-US') : fmt(last, cur);
+  const ys = []; for(let v = Math.ceil(lo / step) * step; v <= hi; v += step) ys.push(v);
+  const G = Math.ceil(Math.max(tag.length, ...ys.map(v => axis(v).length)) * 7.4) + 16;
+  const W = Math.max(280, ($('metals').clientWidth || 375) - 32), H = 230, B = 24, w = W - G, h = H - B;
   const t0 = p[0][0], tr = (p.at(-1)[0] - t0) || 1;
-  const xy = p.map(([t, v]) => `${((t - t0) / tr * W).toFixed(1)},${(H - 4 - (v - lo) / r * (H - 8)).toFixed(1)}`).join(' ');
-  const ch = (vs.at(-1) / vs[0] - 1) * 100, up = ch >= 0;
-  const pct = Math.abs(ch) >= 1000 ? Math.round(Math.abs(ch)).toLocaleString('en-US') : Math.abs(ch).toFixed(1);
-  return `<div class="mchg ${up ? 'up' : 'down'}">${up ? '▲' : '▼'} ${pct}% · low ${esc(fmt(lo, cur))} · high ${esc(fmt(hi, cur))}</div>` +
-    `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${xy}" fill="none" stroke="${up ? 'var(--green)' : 'var(--danger)'}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>` +
-    `<div class="mspan"><span>${esc(when(p[0][0], p[0][2]))}</span><span>${esc(when(p.at(-1)[0], p.at(-1)[2]))}</span></div>`;
+  const X = t => (t - t0) / tr * w, Y = v => h - (v - lo) / (hi - lo) * h, f = n => n.toFixed(1);
+  const line = p.map(([t, v]) => f(X(t)) + ',' + f(Y(v))).join(' ');
+  const up = last >= first, col = up ? 'var(--green)' : 'var(--danger)', ty = Math.max(11, Math.min(h - 11, Y(last)));
+  const ch = (last / first - 1) * 100, pct = Math.abs(ch) >= 1000 ? Math.round(Math.abs(ch)).toLocaleString('en-US') : Math.abs(ch).toFixed(1);
+  const xt = dateTicks(t0, t0 + tr).map(([t, l]) => [X(t), l]);
+  return `<div class="mchg ${up ? 'up' : 'down'}">${up ? '▲' : '▼'} ${pct}% · low ${esc(fmt(low, cur))} · high ${esc(fmt(top, cur))}</div>` +
+    `<svg class="chart" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Price graph from ${esc(when(p[0][0], p[0][2]))} to ${esc(when(p.at(-1)[0], p.at(-1)[2]))}">` +
+    `<defs><linearGradient id="g-${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${col};stop-opacity:.45"/><stop offset="1" style="stop-color:${col};stop-opacity:0"/></linearGradient></defs>` +
+    ys.map(v => `<line class="grid" x1="0" x2="${w}" y1="${f(Y(v))}" y2="${f(Y(v))}"/>` + (Math.abs(Y(v) - ty) > 17 && Y(v) > 6 ? `<text x="${w + 9}" y="${f(Y(v) + 4)}">${axis(v)}</text>` : '')).join('') +
+    xt.map(([x, l]) => `<line class="grid" x1="${f(x)}" x2="${f(x)}" y1="0" y2="${h + 4}"/>` + (x > 14 && x < w - 4 ? `<text x="${f(x)}" y="${H - 5}" text-anchor="middle">${esc(l)}</text>` : '')).join('') +
+    `<line class="grid" x1="${w}" x2="${w}" y1="0" y2="${h}"/><line class="grid" x1="0" x2="${w}" y1="${h}" y2="${h}"/>` +
+    `<polygon points="0,${h} ${line} ${f(w)},${h}" fill="url(#g-${id})"/>` +
+    `<line class="base" x1="0" x2="${w}" y1="${f(Y(first))}" y2="${f(Y(first))}"/>` +
+    `<polyline points="${line}" fill="none" style="stroke:${col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>` +
+    `<path d="M${w} ${f(ty)}l8 -11H${W}v22H${w + 8}z" style="fill:${col}"/><text class="tag" x="${w + 9}" y="${f(ty + 4.3)}">${esc(tag)}</text></svg>`;
 }
 function renderMetals(){
   if(tab === 'met') metalStamp();
   const cur = state.list.includes(metal.cur) ? metal.cur : state.list[0];
   const fx = cur === 'USD' ? 1 : convert(1, 'USD', cur);
   const pu = PRECIOUS_UNITS.find(u => u[0] === metal.unit) || PRECIOUS_UNITS[0], bu = BASE_UNITS.find(u => u[0] === metal.base) || BASE_UNITS[0];
-  const since = Date.now() - rangeDays() * 864e5;
   const seg = (name, opts, val) => `<div class="seg">${opts.map(([v, l]) => `<button data-${name}="${v}" class="${v === val ? 'on' : ''}">${l}</button>`).join('')}</div>`;
-  let h = `<div class="mbar"><select id="mcur" aria-label="Currency">${state.list.map(c => `<option${c === cur ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>` +
-    seg('range', RANGES.map(r => [r[0], r[0]]), metal.range) + `</div>`;
+  let h = `<div class="mbar"><select id="mcur" aria-label="Currency">${state.list.map(c => `<option${c === cur ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>` + `</div>`;
   const group = (title, name, units, u) => `<div class="mgroup"><h2>${title}</h2>${seg(name, units.map(x => [x[0], x[1]]), u[0])}</div>`;
   let kind = '';
   for(const m of METALS){
@@ -640,12 +685,14 @@ function renderMetals(){
     const all = series(m), last = all.at(-1), s = metal.spot && metal.spot[m.k];
     const price = last ? last[1] * fx * per : NaN;
     const note = !last ? '' : s && last[0] === s.at ? '' : ` · price from ${when(last[0], last[2])}, the latest free figure`;
-    const pts = all.filter(p => p[0] >= since).map(([t, v, y]) => [t, v * fx * per, y]);
-    let chart;
-    if(pts.length > 2) chart = spark(pts, cur);
-    else if(!longHist && !all.length) chart = `<p class="mnote">${navigator.onLine ? 'Loading prices…' : 'Prices need a connection once.'}</p>`;
-    else chart = `<p class="mnote">No free prices for ${m.short || m.name.toLowerCase()} in this range. Try a longer one.</p>`;
-    h += `<section class="mcard"><div class="mhead"><span class="mname">${esc(m.name)}</span><span class="mprice">${isFinite(price) ? esc(fmt(price, cur)) + ' ' + esc(cur) : '—'}</span></div><div class="munit">${unit}${esc(note)}</div>${chart}</section>`;
+    const rg = rangeOf(m), inRange = k => { const from = RANGES[k](); return all.filter(p => p[0] >= from) };
+    const pts = inRange(rg).map(([t, v, y]) => [t, v * fx * per, y]);
+    let body;
+    if(pts.length > 2) body = chart(pts, cur, m.k);
+    else if(!longHist && !all.length) body = `<p class="mnote">${navigator.onLine ? 'Loading prices…' : 'Prices need a connection once.'}</p>`;
+    else body = `<p class="mnote">No free prices for ${m.short || m.name.toLowerCase()} in this range. Try a longer one.</p>`;
+    body += `<div class="ranges" role="group" aria-label="${esc(m.name)} range">${Object.keys(RANGES).map(k => `<button data-range="${k}" data-m="${m.k}" class="${k === rg ? 'on' : ''}" aria-pressed="${k === rg}"${m.daily || k === rg || inRange(k).length > 2 ? '' : ' disabled'}>${k}</button>`).join('')}</div>`;
+    h += `<section class="mcard"><div class="mhead"><span class="mname">${esc(m.name)}</span><span class="mprice">${isFinite(price) ? esc(fmt(price, cur)) + ' ' + esc(cur) : '—'}</span></div><div class="munit">${unit}${esc(note)}</div>${body}</section>`;
   }
   h += `<p class="note">Live prices for gold, silver, platinum, palladium and copper by <a href="https://gold-api.com" rel="noopener">gold-api.com</a>. Recent gold, silver, platinum and palladium history from the fawazahmed0 daily feed (from March 2024). Monthly history since 1960 from the World Bank Pink Sheet (CC BY 4.0); yearly history 1900–1959 from the US Geological Survey (Data Series 140) and, for gold, Timothy Green's tables. Steel is the USGS yearly US average to 2010; no free source has a current steel price. Aluminium, zinc, nickel and tin have no free live price; their latest figure is November 2024. Other currencies use today's exchange rate for every date.</p>` + hint('cur');
   $('metals').innerHTML = h;
@@ -700,7 +747,7 @@ $('metals').addEventListener('click', ev => {
   const u = ev.target.closest('[data-unit]'), b = ev.target.closest('[data-base]'), r = ev.target.closest('[data-range]');
   if(u){ metal.unit = u.dataset.unit; store.set('cx.metal', metal); renderMetals() }
   if(b){ metal.base = b.dataset.base; store.set('cx.metal', metal); renderMetals() }
-  if(r){ metal.range = r.dataset.range; store.set('cx.metal', metal); renderMetals(); loadHistory() }
+  if(r){ metal.ranges[r.dataset.m] = r.dataset.range; store.set('cx.metal', metal); renderMetals(); loadHistory() }
 });
 $('metals').addEventListener('change', ev => { if(ev.target.id === 'mcur'){ metal.cur = ev.target.value; store.set('cx.metal', metal); renderMetals() } });
 
@@ -721,6 +768,7 @@ document.addEventListener('visibilitychange', () => {
   if(document.visibilityState === 'visible' && (!rates || Date.now() - (rates.fetched || 0) > 36e5)) refresh(false);
 });
 window.addEventListener('pagehide', touch);
+window.addEventListener('resize', () => { if(tab === 'met') renderMetals() });
 window.addEventListener('pageshow', e => { if(e.persisted){ checkSession(); render() } });
 if('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }
