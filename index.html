@@ -72,6 +72,9 @@ main.dragging{cursor:grabbing}
 .k.op{background:var(--keyop);color:var(--green);font-weight:600}
 .k.eq{background:var(--green);color:#fff}
 .k.sm{font-size:18px;font-weight:600}
+.k.tool{grid-column:span 2;height:38px;font-size:16px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px;color:var(--green)}
+.k:disabled{opacity:.35}
+.sel{background:rgba(255,255,255,.3);border-radius:6px;padding:0 4px;margin-right:-2px}
 [hidden]{display:none!important}
 .sheet{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;z-index:5}
 .sheet header{gap:12px}
@@ -81,9 +84,9 @@ main.dragging{cursor:grabbing}
 .tick{width:26px;height:26px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;color:#fff;font-size:15px;font-weight:700}
 .tick.on{background:var(--green);border-color:var(--green)}
 .empty{padding:40px 16px;text-align:center;color:var(--mute)}
-.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 290px);transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:20px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9;white-space:nowrap}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 336px);transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:20px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9;white-space:nowrap}
 .toast.show{opacity:1}
-@media(min-height:900px){.k{height:56px}}
+@media(min-height:900px){.k{height:56px}.k.tool{height:44px}}
 @media(prefers-reduced-motion:reduce){.caret,.spin svg{animation:none}}
 </style>
 </head>
@@ -121,6 +124,30 @@ const store = {
 let state = store.get('cx.state', { list:['SAR','ZAR','USD','EUR','AED'], active:'SAR', expr:'1000' });
 let rates = store.get('cx.rates', null);   // { rates:{USD:1,...}, updated:ms, source }
 let editing = false, fresh = true;
+
+/* ---------- sessions: old figures stay on screen, but the first key of a new session types over them ---------- */
+const NEW_SESSION_AFTER_MINUTES = 15;   // away at least this long and the next open starts a new session
+let overwrite = false;                  // true until the first key press of a new session
+const touch = () => store.set('cx.seen', Date.now());
+function checkSession(){
+  if(Date.now() - store.get('cx.seen', 0) >= NEW_SESSION_AFTER_MINUTES * 6e4){ overwrite = true; lastKind = null }
+  touch();
+}
+
+/* ---------- undo and redo: one step per edit (a run of digits, an operator, =, C, a new row) ---------- */
+const HISTORY_MAX = 50;
+let hist = store.get('cx.hist', {u:[], r:[]}), lastKind = null;
+const snap = () => ({active:state.active, expr:state.expr});
+function remember(kind){
+  if(kind !== 'type' || lastKind !== 'type'){ hist.u.push(snap()); if(hist.u.length > HISTORY_MAX) hist.u.shift() }
+  hist.r = []; lastKind = kind;
+}
+function step(from, to){
+  if(!from.length) return;
+  to.push(snap()); Object.assign(state, from.pop());
+  lastKind = null; overwrite = false; touch(); render();
+}
+const undo = () => step(hist.u, hist.r), redo = () => step(hist.r, hist.u);
 
 /* ---------- names & flags ---------- */
 let dn = null; try{ dn = new Intl.DisplayNames(['en'], {type:'currency'}) }catch(e){}
@@ -229,7 +256,7 @@ function render(){
     const here = c === state.local ? '<svg class="pin" width="11" height="13" viewBox="0 0 11 13" aria-label="You are here"><path d="M5.5 0A5.5 5.5 0 0 0 0 5.5C0 9.6 5.5 13 5.5 13S11 9.6 11 5.5A5.5 5.5 0 0 0 5.5 0zm0 7.6a2.1 2.1 0 1 1 0-4.2 2.1 2.1 0 0 1 0 4.2z" fill="currentColor"/></svg>' : '';
     const right = editing
       ? `<span class="edits"><button class="ebtn del" data-del="${i}" aria-label="Remove ${esc(c)}">−</button></span>`
-      : `<span class="amt">${isA && hasOp ? `<span class="expr">${esc(state.expr)}</span>` : ''}${esc(isA && !hasOp ? displayExpr() : fmt(val, c))}${isA ? '<span class="caret"></span>' : ''}</span>`;
+      : `<span class="amt">${isA && hasOp ? `<span class="expr">${esc(state.expr)}</span>` : ''}${isA && overwrite ? `<span class="sel">${esc(hasOp ? fmt(val, c) : displayExpr())}</span>` : esc(isA && !hasOp ? displayExpr() : fmt(val, c))}${isA && !overwrite ? '<span class="caret"></span>' : ''}</span>`;
     return `<div class="row${isA ? ' active' : ''}" data-c="${esc(c)}" role="button">${flagHTML(c)}<span><span class="code3">${esc(c)}${here}</span><span class="sub">${esc(c === a ? name(c) : rate)}</span></span>${right}</div>`;
   }).join('');
   $('list').innerHTML = rows + `<button class="add" id="addBtn"><i>+</i>Add currency</button>` +
@@ -237,7 +264,8 @@ function render(){
   $('pad').hidden = editing;
   $('editBtn').textContent = editing ? 'Done' : 'Edit';
   $('editBtn').classList.toggle('on', editing);
-  store.set('cx.state', state);
+  $('undo').disabled = !hist.u.length; $('redo').disabled = !hist.r.length;
+  store.set('cx.state', state); store.set('cx.hist', hist);
 }
 function displayExpr(){
   const e = state.expr; if(!e) return '0';
@@ -248,9 +276,17 @@ function displayExpr(){
 
 /* ---------- keypad ---------- */
 const keys = [['C','sm op'],['⌫','sm op'],['÷','op'],['×','op'],['7'],['8'],['9'],['−','op'],['4'],['5'],['6'],['+','op'],['1'],['2'],['3'],['=','eq'],['0'],['00'],['.'],['%','sm op']];
-$('pad').innerHTML = keys.map(([k, c]) => `<button class="k ${c||''}" data-k="${k}">${k}</button>`).join('');
+const arrow = d => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"${d ? ' style="transform:scaleX(-1)"' : ''}><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>`;
+$('pad').innerHTML = `<button class="k tool" id="undo" data-k="undo" aria-label="Undo">${arrow(0)}Undo</button><button class="k tool" id="redo" data-k="redo" aria-label="Redo">Redo${arrow(1)}</button>` +
+  keys.map(([k, c]) => `<button class="k ${c||''}" data-k="${k}">${k}</button>`).join('');
 function press(k){
+  if(k === 'undo') return undo();
+  if(k === 'redo') return redo();
+  touch();
+  const typing = /^[0-9.]/.test(k) || k === '⌫';
   let e = state.expr;
+  if(overwrite && typing) e = '';     // the old figure is selected, so a digit or ⌫ replaces it
+  overwrite = false;
   const last = e.slice(-1), isOp = ch => '+−×÷'.includes(ch);
   if(k === 'C') e = '';
   else if(k === '⌫') e = e.slice(0, -1);
@@ -259,13 +295,14 @@ function press(k){
   else if(isOp(k)){ if(!e) e = '0'; e = isOp(last) ? e.slice(0, -1) + k : e + k }
   else {
     const seg = e.split(/[+−×÷]/).pop();
-    if(k === '.' && seg.includes('.')) return;
-    if(seg.includes('.') && seg.split('.')[1].length >= 8) return;
-    if(seg.replace('.','').length >= 12) return;
+    if(k === '.' && seg.includes('.')) return render();
+    if(seg.includes('.') && seg.split('.')[1].length >= 8) return render();
+    if(seg.replace('.','').length >= 12) return render();
     if(seg === '0' && k !== '.') e = e.slice(0, -1);
     e += (k === '.' && !seg) ? '0.' : k;
   }
-  state.expr = e; render();
+  if(e !== state.expr){ remember(typing ? 'type' : k); state.expr = e }
+  render();
 }
 const cleanNum = v => { const r = Math.round(v * 1e8) / 1e8; return String(r) === 'NaN' ? '0' : String(r) };
 
@@ -273,6 +310,8 @@ const cleanNum = v => { const r = Math.round(v * 1e8) / 1e8; return String(r) ==
 $('pad').addEventListener('click', ev => { const b = ev.target.closest('[data-k]'); if(b) press(b.dataset.k) });
 document.addEventListener('keydown', ev => {
   if(!$('sheet').hidden || editing) return;
+  if((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'z'){ ev.preventDefault(); return ev.shiftKey ? redo() : undo() }
+  if(ev.metaKey || ev.ctrlKey) return;
   const m = {'*':'×','/':'÷','-':'−','Backspace':'⌫','Enter':'=','Escape':'C',',':'.'};
   const k = m[ev.key] || ev.key;
   if(/^[0-9.+×÷−=⌫C%]$/.test(k)){ ev.preventDefault(); press(k) }
@@ -289,8 +328,10 @@ $('list').addEventListener('click', ev => {
   const row = t.closest('.row');
   if(!row || editing) return;
   const c = row.dataset.c;
+  touch();
   if(c === state.active) return;
   const v = convert(evaluate(state.expr), state.active, c);
+  remember('row');
   state.active = c;
   state.expr = isFinite(v) ? cleanNum(Math.round(v * 10 ** decimals(c)) / 10 ** decimals(c)) : '0';
   render();
@@ -446,13 +487,18 @@ function detect(){
 state.list = state.list.filter(isMoney);
 if(!state.list.length) state.list = ['USD'];
 if(!state.list.includes(state.active)) state.active = state.list[0];
+checkSession();
 detect();
 render();
 refresh(false);
 document.addEventListener('visibilitychange', () => {
+  if(document.visibilityState === 'hidden') return touch();
+  const was = overwrite; checkSession(); if(overwrite !== was) render();
   if(document.visibilityState === 'visible'){ const before = state.lastLocal; detect(); if(state.lastLocal !== before) render() }
   if(document.visibilityState === 'visible' && (!rates || Date.now() - (rates.fetched || 0) > 36e5)) refresh(false);
 });
+window.addEventListener('pagehide', touch);
+window.addEventListener('pageshow', e => { if(e.persisted){ checkSession(); render() } });
 if('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 </script>
