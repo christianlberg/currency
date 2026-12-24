@@ -125,6 +125,37 @@ main.dragging{cursor:grabbing}
 .empty{padding:40px 16px;text-align:center;color:var(--mute)}
 .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 336px);transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:20px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9;white-space:nowrap}
 .toast.show{opacity:1}
+/* metals calculator */
+.mprice.tap{display:flex;align-items:center;gap:4px;background:var(--key);border-radius:10px;padding:3px 5px 3px 9px}
+.mprice.tap svg{color:var(--accent-ink,var(--green));flex:none}
+.mtip{align-self:center;font-size:13px;color:var(--mute)}
+#calc{max-width:560px;margin:0 auto}
+.cname{flex:1;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--key);color:var(--ink);font-size:20px;font-weight:700;padding:0 10px}
+.row.camt{grid-template-columns:minmax(0,1fr) auto}
+.camt .amt{max-width:62vw}
+.camt small{font-size:15px;font-weight:600}
+.camt .sub{display:block}
+.cbox{padding:12px 16px 0}
+.cbox .seg button{flex:1;height:40px;padding:0 2px}
+.cwhen{display:flex;gap:8px;margin-top:10px}
+.cwhen #cMonth{flex:1.5}
+.cwhen select{flex:1;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--key);color:var(--ink);font-size:16px;font-weight:600;padding:0 8px}
+.cused{margin:10px 0 0;font-size:15px}
+#cGraph{padding:4px 16px 0}
+#cGraph .chart{touch-action:pan-y;cursor:crosshair}
+.cmark line{stroke:var(--ink);stroke-width:1.5}
+.cmark circle{fill:var(--ink);stroke:var(--bg);stroke-width:2}
+.cout{border-top:1px solid var(--line);padding:10px max(16px,env(safe-area-inset-right,0px)) 12px max(16px,env(safe-area-inset-left,0px));background:var(--mist)}
+.nopad .cout{padding-bottom:calc(env(safe-area-inset-bottom,0px) + 14px)}
+.cline{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:15px;min-height:32px}
+.cline b{flex:none;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cline.big{flex-direction:column;align-items:flex-start;gap:0;margin-bottom:2px}
+.cline.big span{font-weight:600}
+.cline.big b{font-size:28px;line-height:1.2;letter-spacing:-.02em}
+.cline.big b.long{font-size:20px}
+.cline select{height:32px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:16px;font-weight:600;padding:0 4px;margin-left:4px}
+.cout p{margin:4px 0 0;font-size:13px;color:var(--mute)}
+@media(max-height:700px){#calc .k{height:40px}}
 /* home-screen app: fill exactly what iOS gives us, whether the page starts below the clock (no top gap reported) or under it.
    .topbar is a plain strip along the top edge: iOS blurs the top of the page unless something solid is fixed there */
 .topbar{display:none}
@@ -161,6 +192,24 @@ header{padding-top:calc(env(safe-area-inset-top,0px) + 14px)}}
     <button class="hbtn on" id="done">Done</button>
   </header>
   <main id="all"></main>
+</div>
+<div class="sheet" id="calc" role="dialog" aria-modal="true" aria-label="Metals calculator" hidden>
+  <header>
+    <select class="cname" id="cMetal" aria-label="Metal"></select>
+    <button class="hbtn on" id="cDone">Done</button>
+  </header>
+  <main id="cMain">
+    <button class="row camt" id="cAmount"></button>
+    <div class="cbox"><div class="seg" id="cUnits" role="group" aria-label="Unit"></div></div>
+    <div class="cbox"><div class="seg" id="cMode" role="group" aria-label="Price to use"></div>
+      <div class="cwhen" id="cWhen"><select id="cYear" aria-label="Year"></select><select id="cMonth" aria-label="Month"></select><select id="cDay" aria-label="Day"></select></div>
+      <p class="cused" id="cUsed"></p>
+    </div>
+    <div id="cGraph"></div>
+    <p class="note" id="cNote" style="padding-top:12px"></p>
+  </main>
+  <div class="cout" id="cOut"></div>
+  <div class="pad" id="cPad"></div>
 </div>
 <div class="toast" id="toast"></div>
 <script>
@@ -325,8 +374,8 @@ function render(){
   $('undo').disabled = !hist.u.length; $('redo').disabled = !hist.r.length;
   store.set('cx.state', state); store.set('cx.hist', hist);
 }
-function displayExpr(){
-  const e = state.expr; if(!e) return '0';
+function displayExpr(e = state.expr){
+  if(!e) return '0';
   const [i, f] = e.split('.');
   const int = (parseInt(i || '0', 10)).toLocaleString('en-US');
   return f !== undefined ? int + '.' + f : int;
@@ -335,13 +384,17 @@ function displayExpr(){
 /* ---------- keypad ---------- */
 const keys = [['C','sm op'],['⌫','sm op'],['÷','op'],['×','op'],['7'],['8'],['9'],['−','op'],['4'],['5'],['6'],['+','op'],['1'],['2'],['3'],['=','eq'],['0'],['00'],['.'],['%','sm op']];
 $('pad').innerHTML = keys.map(([k, c]) => `<button class="k ${c||''}" data-k="${k}">${k}</button>`).join('');
+const isTyping = k => /^[0-9.]/.test(k) || k === '⌫';
 function press(k){
   touch();
-  const typing = /^[0-9.]/.test(k) || k === '⌫';
-  let e = state.expr;
-  if(overwrite && typing) e = '';     // the old figure is selected, so a digit or ⌫ replaces it
+  const typing = isTyping(k), e = typeInto(overwrite && typing ? '' : state.expr, k);   // a selected figure is replaced by a digit or ⌫
   overwrite = false;
-  const last = e.slice(-1), isOp = ch => '+−×÷'.includes(ch);
+  if(e !== state.expr){ remember(typing ? 'type' : k); state.expr = e }
+  render();
+}
+// what an amount or sum becomes when a key is pressed
+function typeInto(e, k){
+  const before = e, last = e.slice(-1), isOp = ch => '+−×÷'.includes(ch);
   if(k === 'C') e = '';
   else if(k === '⌫') e = e.slice(0, -1);
   else if(k === '=') e = cleanNum(evaluate(e));
@@ -349,14 +402,13 @@ function press(k){
   else if(isOp(k)){ if(!e) e = '0'; e = isOp(last) ? e.slice(0, -1) + k : e + k }
   else {
     const seg = e.split(/[+−×÷]/).pop();
-    if(k === '.' && seg.includes('.')) return render();
-    if(seg.includes('.') && seg.split('.')[1].length >= 8) return render();
-    if(seg.replace('.','').length >= 12) return render();
+    if(k === '.' && seg.includes('.')) return before;
+    if(seg.includes('.') && seg.split('.')[1].length >= 8) return before;
+    if(seg.replace('.','').length >= 12) return before;
     if(seg === '0' && k !== '.') e = e.slice(0, -1);
     e += (k === '.' && !seg) ? '0.' : k;
   }
-  if(e !== state.expr){ remember(typing ? 'type' : k); state.expr = e }
-  render();
+  return e;
 }
 const cleanNum = v => { const r = Math.round(v * 1e8) / 1e8; return String(r) === 'NaN' ? '0' : String(r) };
 
@@ -612,7 +664,7 @@ function dailyDates(range){
 }
 let loadingHist = false;
 const tried = new Set();               // days asked for since the app opened, so a missing day is not asked for twice
-const wanted = () => [...new Set(METALS.filter(m => m.daily).flatMap(m => dailyDates(rangeOf(m))))].filter(d => !(d in mhist) && !tried.has(d)).sort();
+const wanted = () => [...new Set(METALS.filter(m => m.daily).flatMap(m => dailyDates(rangeOf(m))).concat(calcDates()))].filter(d => !(d in mhist) && !tried.has(d)).sort();
 async function loadHistory(){
   loadLong();
   if(loadingHist) return; loadingHist = true;
@@ -628,13 +680,13 @@ async function loadHistory(){
 }
 // every known price for a metal, oldest first, as [time, USD per base unit]
 function series(m){
-  const day = m.daily ? Object.keys(mhist).sort().filter(d => mhist[d] && mhist[d][m.k]).map(d => [Date.parse(d), mhist[d][m.k]]) : [];
+  const day = m.daily ? Object.keys(mhist).sort().filter(d => mhist[d] && mhist[d][m.k]).map(d => [Date.parse(d), mhist[d][m.k], false, d]) : [];
   const lh = longHist && longHist.series[m.k], pts = [];
   // monthly figures fill in wherever there is no daily one within three weeks
-  if(lh) for(const [d, v] of lh){ const t = tsOf(d); if(!day.some(x => Math.abs(x[0] - t) < 21 * DAY)) pts.push([t, v, d.length === 4]) }
+  if(lh) for(const [d, v] of lh){ const t = tsOf(d); if(!day.some(x => Math.abs(x[0] - t) < 21 * DAY)) pts.push([t, v, d.length === 4, d]) }
   pts.push(...day); pts.sort((a, b) => a[0] - b[0]);
   const s = metal.spot && metal.spot[m.k];
-  if(s && (!pts.length || s.at > pts.at(-1)[0])) pts.push([s.at, s.usd]);
+  if(s && (!pts.length || s.at > pts.at(-1)[0])) pts.push([s.at, s.usd, false, 'spot']);
   return pts;
 }
 function metalStamp(){
@@ -676,7 +728,7 @@ function chart(p, cur, id){
   const ch = (last / first - 1) * 100, pct = Math.abs(ch) >= 1000 ? Math.round(Math.abs(ch)).toLocaleString('en-US') : Math.abs(ch).toFixed(1);
   const xt = dateTicks(t0, t0 + tr).map(([t, l]) => [X(t), l]);
   return `<div class="mchg ${up ? 'up' : 'down'}">${up ? '▲' : '▼'} ${pct}% · low ${esc(fmt(low, cur))} · high ${esc(fmt(top, cur))}</div>` +
-    `<svg class="chart" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Price graph from ${esc(when(p[0][0], p[0][2]))} to ${esc(when(p.at(-1)[0], p.at(-1)[2]))}">` +
+    `<svg class="chart" data-x="${w}" data-y="${h}" data-lo="${lo}" data-hi="${hi}" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Price graph from ${esc(when(p[0][0], p[0][2]))} to ${esc(when(p.at(-1)[0], p.at(-1)[2]))}">` +
     `<defs><linearGradient id="g-${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${col};stop-opacity:.45"/><stop offset="1" style="stop-color:${col};stop-opacity:0"/></linearGradient></defs>` +
     ys.map(v => `<line class="grid" x1="0" x2="${w}" y1="${f(Y(v))}" y2="${f(Y(v))}"/>` + (Math.abs(Y(v) - ty) > 17 && Y(v) > 6 ? `<text x="${w + 9}" y="${f(Y(v) + 4)}">${axis(v)}</text>` : '')).join('') +
     xt.map(([x, l]) => `<line class="grid" x1="${f(x)}" x2="${f(x)}" y1="0" y2="${h + 4}"/>` + (x > 14 && x < w - 4 ? `<text x="${f(x)}" y="${H - 5}" text-anchor="middle">${esc(l)}</text>` : '')).join('') +
@@ -686,16 +738,21 @@ function chart(p, cur, id){
     `<polyline points="${line}" fill="none" style="stroke:${col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>` +
     `<path d="M${w} ${f(ty)}l8 -11H${W}v22H${w + 8}z" style="fill:${col}"/><text class="tag" x="${w + 9}" y="${f(ty + 4.3)}">${esc(tag)}</text></svg>`;
 }
-function renderMetals(){
-  if(tab === 'met') metalStamp();
+// the currency prices are shown in, and today's rate from US dollars
+function moneyNow(){
   const want = state.list.includes(metal.cur) ? metal.cur : state.list[0];
   const wfx = want === 'USD' ? 1 : convert(1, 'USD', want), noRates = !isFinite(wfx);
   // until exchange rates have loaded once, show US dollars; the saved choice stays as it is
   const cur = noRates ? 'USD' : want, fx = noRates ? 1 : wfx;
   const opts = noRates && !state.list.includes('USD') ? ['USD', ...state.list] : state.list;
+  return {cur, fx, opts, noRates};
+}
+function renderMetals(){
+  if(tab === 'met') metalStamp();
+  const {cur, fx, opts, noRates} = moneyNow();
   const pu = PRECIOUS_UNITS.find(u => u[0] === metal.unit) || PRECIOUS_UNITS[0], bu = BASE_UNITS.find(u => u[0] === metal.base) || BASE_UNITS[0];
   const seg = (name, opts, val) => `<div class="seg">${opts.map(([v, l]) => `<button data-${name}="${v}" class="${v === val ? 'on' : ''}">${l}</button>`).join('')}</div>`;
-  let h = `<div class="mbar"><select id="mcur" aria-label="Currency">${opts.map(c => `<option${c === cur ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>` + `</div>` +
+  let h = `<div class="mbar"><select id="mcur" aria-label="Currency">${opts.map(c => `<option${c === cur ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select><span class="mtip">Tap a price to work out an amount</span></div>` +
     (noRates ? `<p class="mnote" style="margin:8px 16px 0">Prices are in US dollars until exchange rates load.</p>` : '');
   const group = (title, name, units, u) => `<div class="mgroup"><h2>${title}</h2>${seg(name, units.map(x => [x[0], x[1]]), u[0])}</div>`;
   let kind = '';
@@ -713,11 +770,245 @@ function renderMetals(){
     else if(!longHist && !all.length) body = `<p class="mnote">${navigator.onLine ? 'Loading prices…' : 'Prices need a connection once.'}</p>`;
     else body = `<p class="mnote">No free prices for ${m.short || m.name.toLowerCase()} in this range. Try a longer one.</p>`;
     body += `<div class="ranges" role="group" aria-label="${esc(m.name)} range">${Object.keys(RANGES).map(k => `<button data-range="${k}" data-m="${m.k}" class="${k === rg ? 'on' : ''}" aria-pressed="${k === rg}"${m.daily || k === rg || inRange(k).length > 2 ? '' : ' disabled'}>${k}</button>`).join('')}</div>`;
-    h += `<section class="mcard"><div class="mhead"><span class="mname">${esc(m.name)}</span><span class="mprice">${isFinite(price) ? esc(fmt(price, cur)) + ' ' + esc(cur) : '—'}</span></div><div class="munit">${unit}${esc(note)}</div>${body}</section>`;
+    h += `<section class="mcard"><div class="mhead"><span class="mname">${esc(m.name)}</span>${isFinite(price) ? `<button class="mprice tap" data-calc="${m.k}" aria-haspopup="dialog">${esc(fmt(price, cur))} ${esc(cur)}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>` : '<span class="mprice">—</span>'}</div><div class="munit">${unit}${esc(note)}</div>${body}</section>`;
   }
   h += `<p class="note">Live prices for gold, silver, platinum, palladium and copper by <a href="https://gold-api.com" rel="noopener">gold-api.com</a>. Recent gold, silver, platinum and palladium history from the fawazahmed0 daily feed (from March 2024). Monthly history since 1960 from the World Bank Pink Sheet (CC BY 4.0); yearly history 1900–1959 from the US Geological Survey (Data Series 140) and, for gold, Timothy Green's tables. Steel is the USGS yearly US average to 2010; no free source has a current steel price. Aluminium, zinc, nickel and tin have no free live price; their latest figure is November 2024. Other currencies use today's exchange rate for every date.</p>` + hint('cur');
   $('metals').innerHTML = h;
+  if(calcM) renderCalc();
 }
+
+/* ---------- metals calculator: an amount of one metal, at today's price or a past one ---------- */
+// [key, button, short name, how many troy ounces (precious) or tonnes (base) one unit holds]. Pound is the ordinary pound of 453.59237 g
+const LB_G = 453.59237;
+const CALC_UNITS = {
+  oz:[['oz','Troy oz','troy oz',1], ['g','Gram','g',1 / OZ_G], ['kg','Kilo','kg',1000 / OZ_G], ['lb','Pound','lb',LB_G / OZ_G], ['t','Tonne','t',1e6 / OZ_G]],
+  t:[['t','Tonne','t',1], ['kg','Kilo','kg',.001], ['lb','Pound','lb',LB_G / 1e6]]
+};
+let calc = { expr:'1', oz:null, t:null, mode:'spot', date:null, range:'All', ...store.get('cx.calc', {}) };   // oz and t hold the unit last used for each kind
+let calcM = null, calcPad = true, calcSel = false, cdrag = null;   // open metal, keypad showing, amount selected, finger on the graph
+const saveCalc = () => store.set('cx.calc', calc);
+const put = (id, h) => { const e = $(id); if(e.was !== h){ e.was = h; e.innerHTML = h } };   // leaves an unchanged part alone, so an open menu stays open
+const longDate = key => { const [y, mo, d] = key.split('-');
+  return !mo ? y : new Date(Date.UTC(+y, mo - 1, d || 1)).toLocaleDateString('en-GB', {...(d ? {day:'numeric'} : {}), month:'long', year:'numeric', timeZone:'UTC'}) };
+
+/* which past prices there are: a yearly average, a monthly average or a day */
+const bookOf = {};
+function book(m){                       // the bundled averages by date: {'1956':34.99} and {'1980-01':675}
+  if(!longHist) return {y:{}, mo:{}};
+  if(!bookOf[m.k]){ const b = bookOf[m.k] = {y:{}, mo:{}}; for(const [d, v] of longHist.series[m.k] || []) b[d.length === 4 ? 'y' : 'mo'][d] = v }
+  return bookOf[m.k];
+}
+const lastDay = () => iso(new Date(Date.now() - DAY));
+const yearMonths = (m, y) => Object.keys(book(m).mo).filter(k => k.startsWith(y));
+const hasYear = (m, y) => y in book(m).y || yearMonths(m, y).length > 0;
+function years(m){
+  const s = new Set([...Object.keys(book(m).y), ...Object.keys(book(m).mo).map(k => k.slice(0, 4))]);
+  if(m.daily) for(let y = +DAILY_FROM.slice(0, 4); y <= +lastDay().slice(0, 4); y++) s.add(String(y));
+  return [...s].sort();
+}
+function months(m, y){
+  const s = new Set(yearMonths(m, y));
+  if(m.daily) for(let i = 1; i <= 12; i++){ const k = y + '-' + String(i).padStart(2, '0'); if(k >= DAILY_FROM.slice(0, 7) && k <= lastDay().slice(0, 7)) s.add(k) }
+  return [...s].sort();
+}
+function days(m, ym){
+  const out = [];
+  if(m.daily) for(let i = 1, n = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5), 0)).getUTCDate(); i <= n; i++){ const k = ym + '-' + String(i).padStart(2, '0'); if(k >= DAILY_FROM && k <= lastDay()) out.push(k) }
+  return out;
+}
+// the closest date this metal has a price for: 1956 stays 1956 for gold and becomes 1960 for platinum
+function fit(m, key){
+  const ys = years(m); if(!ys.length) return null;
+  let y = key.slice(0, 4), ym = key.length > 4 ? key.slice(0, 7) : '', day = key.length > 7 ? key : '';
+  if(!ys.includes(y)){ y = y < ys[0] ? ys[0] : ys.at(-1); ym = day = '' }
+  const ms = months(m, y);
+  if(!ms.includes(ym)){ if(hasYear(m, y)) return y; ym = ms.at(-1); day = '' }
+  const ds = days(m, ym);
+  return ds.includes(day) ? day : ym in book(m).mo ? ym : ds.at(-1);
+}
+const failed = new Set(), asking = new Set();   // days that would not load, and days on their way
+async function askDay(d){
+  if(asking.has(d)) return; asking.add(d);
+  try{ mhist[d] = await dayRates(d); store.set('cx.mhist', mhist) }catch(e){ failed.add(d) }
+  asking.delete(d);
+  if(calcM) renderCalc();
+}
+// US dollars per troy ounce or tonne on a past date, with words for what kind of figure it is
+function priceOn(m, key){
+  const b = book(m);
+  if(key.length === 4){
+    if(key in b.y) return {v:b.y[key], text:'the average for ' + key};
+    const ks = yearMonths(m, key);
+    return {v:ks.reduce((a, k) => a + b.mo[k], 0) / ks.length, text:ks.length === 12 ? 'the average for ' + key : `the average for ${longDate(ks[0]).split(' ')[0]} to ${longDate(ks.at(-1))}`};
+  }
+  if(key.length === 7) return {v:b.mo[key], text:'the average for ' + longDate(key)};
+  const d = mhist[key];
+  if(d && d[m.k]) return {v:d[m.k], text:'the price on ' + longDate(key)};
+  if(d === undefined && !failed.has(key)){ askDay(key); return {v:NaN, wait:'Loading the price for ' + longDate(key) + '…'} }
+  return {v:NaN, wait:navigator.onLine ? `There is no price for ${longDate(key)}. Try the day before or after.` : `The price for ${longDate(key)} needs a connection.`};
+}
+// the newest price there is: live, saved from last time, or the last free average
+function priceNow(m){
+  const p = series(m).at(-1); if(!p) return {v:NaN, wait:navigator.onLine ? 'Loading prices…' : 'Prices need a connection once.'};
+  const [t, v, , key] = p;
+  if(key === 'spot') return {v, now:Date.now() - t < 5 * DAY, when:longDate(iso(new Date(t))), text:(Date.now() - metal.fetched < 36e5 ? 'the live price, ' : 'the last saved price, ') + new Date(t).toLocaleString('en-GB', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'})};
+  if(key.length === 10) return {v, now:Date.now() - t < 5 * DAY, when:longDate(key), text:'the price on ' + longDate(key)};
+  return {v, now:false, when:longDate(key), text:`the average for ${longDate(key)}. That is the latest free figure`};
+}
+const calcDates = () => { const m = calcMetal(); return m && m.daily && calc.mode === 'past' ? dailyDates(calc.range) : [] };
+const calcMetal = () => METALS.find(m => m.k === calcM);
+const calcUnit = m => CALC_UNITS[m.kind].find(u => u[0] === calc[m.kind]) || CALC_UNITS[m.kind][0];
+const weigh = v => v.toLocaleString('en-US', Math.abs(v) < 1 ? {maximumSignificantDigits:4} : {maximumFractionDigits:2});
+
+function openCalc(k){
+  calcM = k; calcSel = true;
+  calcPad = calc.mode === 'spot';     // with a past price the graph needs the room; a tap on the amount brings the keypad
+  const m = calcMetal();
+  if(!calc[m.kind]) calc[m.kind] = m.kind === 'oz' ? metal.unit || 'oz' : metal.base || 't';   // first time: the unit the page is showing
+  put('cMetal', METALS.map(x => `<option value="${x.k}">${esc(x.name)}</option>`).join(''));
+  put('cPad', $('pad').innerHTML);
+  document.querySelector('.app').inert = true; $('calc').hidden = false; $('cMain').scrollTop = 0;
+  renderCalc(); loadHistory();
+}
+function closeCalc(){
+  const k = calcM; calcM = null; cdrag = null; saveCalc();
+  $('calc').hidden = true; document.querySelector('.app').inert = false;
+  const b = $('metals').querySelector(`[data-calc="${k}"]`); if(b) b.focus({preventScroll:true});
+}
+function renderCalc(){
+  const m = calcMetal(), u = calcUnit(m), past = calc.mode === 'past';
+  const native = CALC_UNITS[m.kind][0], amount = evaluate(calc.expr) * u[3];      // in troy ounces or tonnes
+  const hasOp = /[+−×÷]/.test(calc.expr.slice(1)), shown = hasOp ? evaluate(calc.expr).toLocaleString('en-US', {maximumFractionDigits:4}) : displayExpr(calc.expr);
+  $('cMetal').value = m.k;
+
+  /* amount and unit */
+  const other = u === native ? CALC_UNITS[m.kind].find(x => x[0] === 'kg') : native;
+  $('cAmount').classList.toggle('active', calcPad); $('cPad').hidden = !calcPad; $('calc').classList.toggle('nopad', !calcPad);
+  put('cAmount', `<span><span class="code3">Amount</span><span class="sub">${'= ' + weigh(amount / other[3]) + ' ' + other[2]}${calcPad ? '' : ' · tap to change'}</span></span>` +
+    `<span class="amt">${hasOp ? `<span class="expr">${esc(calc.expr)}</span>` : ''}${calcPad && calcSel ? `<span class="sel">${esc(shown)}</span>` : esc(shown)}${calcPad && !calcSel ? '<span class="caret"></span>' : ''} <small>${u[2]}</small></span>`);
+  const seg = (name, opts, val) => opts.map(([v, l]) => `<button data-${name}="${v}" class="${v === val ? 'on' : ''}" aria-pressed="${v === val}">${l}</button>`).join('');
+  put('cUnits', seg('cunit', CALC_UNITS[m.kind], u[0]));
+
+  /* which price */
+  const now = priceNow(m);
+  put('cMode', seg('cmode', [['spot', m.live ? 'Spot' : 'Latest'], ['past', 'Past']], calc.mode));
+  const key = past ? fit(m, calc.date || String(new Date().getUTCFullYear() - 10)) : null;
+  const p = !past ? now : key ? priceOn(m, key) : {v:NaN, wait:navigator.onLine ? 'Loading past prices…' : 'Past prices need a connection once.'};
+  $('cWhen').hidden = !past || !key;
+  if(key){
+    const y = key.slice(0, 4), ym = key.slice(0, 7), ms = months(m, y), ds = key.length > 4 ? days(m, ym) : [];
+    put('cYear', years(m).map(x => `<option>${x}</option>`).join('')); $('cYear').value = y;
+    put('cMonth', (hasYear(m, y) ? `<option value="${y}">Whole year</option>` : '') + ms.map(x => `<option value="${x}">${longDate(x).split(' ')[0]}</option>`).join('')); $('cMonth').value = ym;
+    put('cDay', (ym in book(m).mo ? `<option value="${ym}">Average</option>` : '') + ds.map(x => `<option value="${x}">${+x.slice(8)}</option>`).join('')); $('cDay').value = key;
+    $('cMonth').hidden = !ms.length; $('cDay').hidden = !ds.length;
+  }
+  const per = m.kind === 'oz' ? 'per troy ounce' : 'per tonne';
+  $('cUsed').textContent = p.wait || `At ${fmt(p.v, 'USD')} USD ${per}, ${p.text}.`;
+
+  /* the graph: a tap or a drag along it picks the date */
+  $('cGraph').hidden = !past || !key;
+  if(past && key){
+    if(!cdrag){
+      const all = series(m), inRange = r => { const from = RANGES[r](); return all.filter(x => x[0] >= from) };
+      if(inRange(calc.range).length <= 2) calc.range = 'All';
+      graphPts = inRange(calc.range);
+      put('cGraph', (graphPts.length > 2 ? chart(graphPts, 'USD', 'calc') : '') + `<div class="ranges" role="group" aria-label="Graph range">${Object.keys(RANGES).map(r => `<button data-crange="${r}" class="${r === calc.range ? 'on' : ''}" aria-pressed="${r === calc.range}"${m.daily || inRange(r).length > 2 ? '' : ' disabled'}>${r}</button>`).join('')}</div>`);
+    }
+    mark(tsOf(key), p.v);
+  }
+
+  /* what it is worth */
+  const {cur, fx, opts} = moneyNow(), then = amount * p.v, today = amount * now.v;
+  const pick = `<select id="cCur" aria-label="Currency">${opts.map(c => `<option${c === cur ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>`;
+  const money = (v, c) => isFinite(v) ? esc(fmt(v, c)) + ' ' + esc(c) : '—';
+  const line = (l, v, big) => `<div class="cline${big ? ' big' : ''}"><span>${l}</span><b${big && v.length > 19 ? ' class="long"' : ''}>${v}</b></div>`;
+  const nowWord = now.now || !now.when ? 'Today' : 'At the ' + esc(now.when) + ' price';
+  let h = '';
+  if(past){
+    h += line('Worth ' + (key && key.length === 10 ? 'on ' : 'in ') + esc(key ? longDate(key) : 'the past'), money(then, 'USD'), true);
+    if(cur !== 'USD') h += line(nowWord, money(today, 'USD'));
+    h += line(nowWord + ' in ' + pick, money(today * fx, cur));
+    const r = today / then;
+    if(isFinite(r) && r > 0) h += `<p>${r >= 2 ? `${r >= 10 ? Math.round(r).toLocaleString('en-US') : r.toFixed(1)} times the ${esc(longDate(key))} value` : Math.abs(r - 1) < .0005 ? 'The same as the ' + esc(longDate(key)) + ' value' : `${(Math.abs(r - 1) * 100).toFixed(1)}% ${r > 1 ? 'more' : 'less'} than the ${esc(longDate(key))} value`}, not adjusted for inflation.</p>`;
+  } else {
+    h += line(nowWord + ' in ' + pick, money(today * fx, cur), true);
+    if(cur !== 'USD') h += line('In US dollars', money(today, 'USD'));
+  }
+  put('cOut', h);
+
+  /* where the figures come from */
+  const b = book(m), ys = Object.keys(b.y).sort(), mo = Object.keys(b.mo).sort(), have = [];
+  if(ys.length) have.push(`yearly averages from ${ys[0]} to ${ys.at(-1)}`);
+  if(mo.length) have.push(`monthly averages from ${longDate(mo[0])} to ${longDate(mo.at(-1))}`);
+  if(m.daily) have.push('daily prices from ' + longDate(DAILY_FROM));
+  put('cNote', (past && have.length ? `${esc(m.name)} has ${have.length > 1 ? have.slice(0, -1).join(', ') + ' and ' + have.at(-1) : have[0]}. Past values are in US dollars, because the app only has today’s exchange rates. Tap or drag along the graph to choose a date. ` : '') +
+    (m.live ? '' : `There is no free live price for ${esc(m.short || m.name.toLowerCase())}. `) + `A pound here is the ordinary pound, ${m.kind === 'oz' ? '453.6 g or 14.58 troy ounces' : '453.6 g'}.`);
+}
+let graphPts = [];
+const chartBox = () => { const g = $('cGraph').querySelector('.chart'); return g && {g, w:+g.dataset.x, h:+g.dataset.y, lo:+g.dataset.lo, hi:+g.dataset.hi, t0:graphPts[0][0], tr:graphPts.at(-1)[0] - graphPts[0][0] || 1} };
+function mark(t, v){
+  const c = chartBox(); if(!c) return;
+  const old = c.g.querySelector('.cmark'), x = (t - c.t0) / c.tr * c.w; if(old) old.remove();
+  if(!isFinite(v) || x < -1 || x > c.w + 1) return;
+  const y = Math.max(0, Math.min(c.h, c.h - (v - c.lo) / (c.hi - c.lo) * c.h)).toFixed(1);
+  c.g.insertAdjacentHTML('beforeend', `<g class="cmark"><line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="0" y2="${c.h}"/><circle cx="${x.toFixed(1)}" cy="${y}" r="6"/></g>`);
+}
+function setDate(key){ failed.delete(key); calc.date = key; saveCalc(); renderCalc() }
+function pickAt(clientX){
+  const c = chartBox(); if(!c) return;
+  const t = c.t0 + (clientX - c.g.getBoundingClientRect().left) / c.w * c.tr;
+  let best = null; for(const p of graphPts) if(p[3] !== 'spot' && p[3] <= lastDay() && (!best || Math.abs(p[0] - t) < Math.abs(best[0] - t))) best = p;
+  if(best && best[3] !== calc.date) setDate(best[3]);
+}
+$('metals').addEventListener('click', ev => { const b = ev.target.closest('[data-calc]'); if(b) openCalc(b.dataset.calc) });
+$('cDone').onclick = closeCalc;
+$('cAmount').onclick = () => { calcPad = calcSel = true; renderCalc() };
+function calcPress(k){
+  touch();
+  const e = typeInto(calcSel && isTyping(k) ? '' : calc.expr, k);
+  calcSel = false; calc.expr = e;
+  if(k === '=') calcPad = false;       // finished: the keypad makes way for the rest
+  saveCalc(); renderCalc();
+}
+$('cPad').addEventListener('click', ev => { const b = ev.target.closest('[data-k]'); if(b) calcPress(b.dataset.k) });
+$('calc').addEventListener('click', ev => {
+  const u = ev.target.closest('[data-cunit]'), o = ev.target.closest('[data-cmode]'), r = ev.target.closest('[data-crange]');
+  if(u){ calc[calcMetal().kind] = u.dataset.cunit; saveCalc(); renderCalc() }
+  if(o){ calc.mode = o.dataset.cmode; if(calc.mode === 'past') calcPad = false; saveCalc(); renderCalc(); loadHistory() }
+  if(r){ calc.range = r.dataset.crange; calcPad = false; saveCalc(); renderCalc(); loadHistory() }
+});
+$('calc').addEventListener('change', ev => {
+  const t = ev.target;
+  if(t.id === 'cMetal'){ calcM = t.value; const k = calcMetal().kind; if(!calc[k]) calc[k] = k === 'oz' ? 'oz' : 't'; renderCalc(); loadHistory() }
+  if(t.id === 'cCur'){ metal.cur = t.value; store.set('cx.metal', metal); renderMetals() }
+  if(t.id === 'cYear' || t.id === 'cMonth' || t.id === 'cDay'){
+    calcPad = false;
+    const key = fit(calcMetal(), t.id === 'cYear' ? t.value + (calc.date || '').slice(4) : t.value);   // a new year keeps the month and day where it can
+    if(tsOf(key) < RANGES[calc.range]()) calc.range = 'All';
+    setDate(key);
+  }
+});
+// a tap or a sideways drag picks a date; an up or down drag scrolls as usual
+$('cGraph').addEventListener('pointerdown', ev => { if(ev.target.closest('.chart')) cdrag = {x:ev.clientX, y:ev.clientY, on:false} });
+window.addEventListener('pointermove', ev => {
+  if(!cdrag) return;
+  if(!cdrag.on && Math.abs(ev.clientX - cdrag.x) > 6 && Math.abs(ev.clientX - cdrag.x) > Math.abs(ev.clientY - cdrag.y)){ cdrag.on = true; try{ $('cGraph').setPointerCapture(ev.pointerId) }catch(e){} }
+  if(cdrag.on) pickAt(ev.clientX);
+});
+window.addEventListener('pointerup', ev => {
+  if(!cdrag) return;
+  if(cdrag.on || (Math.abs(ev.clientX - cdrag.x) < 10 && Math.abs(ev.clientY - cdrag.y) < 10)){ if(calcPad){ calcPad = false; renderCalc() } pickAt(ev.clientX) }
+  cdrag = null; if(calcM) renderCalc();
+});
+window.addEventListener('pointercancel', () => { cdrag = null });
+document.addEventListener('keydown', ev => {
+  if(!calcM) return;
+  ev.stopImmediatePropagation();
+  if(ev.key === 'Escape') return closeCalc();
+  if(ev.metaKey || ev.ctrlKey || /^(SELECT|BUTTON)$/.test(ev.target.tagName) && (ev.key === 'Enter' || ev.key === ' ') || ev.target.tagName === 'SELECT') return;
+  const k = {'*':'×', '/':'÷', '-':'−', 'Backspace':'⌫', 'Enter':'=', ',':'.'}[ev.key] || ev.key;
+  if(/^[0-9.+×÷−=⌫%]$/.test(k)){ ev.preventDefault(); calcPad = true; calcPress(k) }
+}, true);
 /* ---------- two pages side by side: swipe left for metals, right for currency ---------- */
 // small arrow at the end of each page; it shows which way to swipe, and a tap works too
 function hint(to){
